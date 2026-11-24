@@ -2,7 +2,7 @@
 
 ## 1. Project Summary
 
-**OpsAI** is an AI-assisted incident analysis platform for industrial equipment such as AMRs, conveyors, PLC-connected machines, and other devices.
+**OpsAI** is an AI-assisted incident analysis platform for industrial equipment such as robots, conveyors, PLC-connected machines, and other devices.
 
 An engineer submits an alarm, logs, symptoms, and device information. OpsAI collects relevant operational context, searches similar historical incidents, and returns a structured troubleshooting analysis. Engineers can review, correct, and resolve the incident, creating better knowledge for future analysis.
 
@@ -121,7 +121,7 @@ created_at
 updated_at
 ```
 
-Suggested device types: `amr`, `conveyor`, `plc`, `robot`, and `other`.
+Suggested device types: `robot`, `conveyor`, `plc`, and `other`.
 
 ### Incident
 
@@ -285,8 +285,8 @@ Use migrations rather than executing this schema manually. Add constraints for a
 ```json
 {
   "device_id": "6c5738ce-b611-4b6f-9154-3abc9f5b8bb4",
-  "title": "AMR failed to dock with rack",
-  "description": "The AMR started position correction and stopped near another rack.",
+  "title": "Robot failed to dock with rack",
+  "description": "The robot started position correction and stopped near another rack.",
   "alarm_code": "DOCKING_FAILED",
   "severity": "high",
   "raw_logs": [
@@ -648,7 +648,7 @@ Validate configuration at startup and fail with a clear error when required valu
 
 The primary demo should show this complete scenario:
 
-1. Register `AMR-07`.
+1. Register `Robot-07`.
 2. Submit a `DOCKING_FAILED` incident with three log lines.
 3. Receive `202 Accepted` immediately.
 4. Observe the background job progress from `pending` to `completed`.
