@@ -20,11 +20,13 @@ describe implemented behavior and operating instructions.
 | H1 - HTTP hardening and test automation | Finished | ServeMux routing with the unchanged JSON contract, `X-Request-ID`, access logs, panic recovery, and `check-local.ps1 -Integration`; accepted 2026-11-14 |
 | L1 - Main-database fake worker and incident lifecycle | Finished | Explicit `WORKER_DATABASE_TARGET=main` and incident status transitions (`analyzing`, `analyzed`, `analysis_failed`) in the job transactions; no migration; accepted 2026-11-14 |
 | 4C - Real AI analyzers (Claude, OpenAI) | Finished | Shared versioned prompt, Claude and OpenAI adapters (official SDKs), provenance with migrations 00005 and 00006, worker release on provider-config errors, review fixes, and Postman cloud sync; verified with stand-in servers, free bad-key checks for both providers, and a live OpenAI run (gpt-5.4-mini: 3 synthetic incidents analyzed, Postman Worker Result 21/21, no incident text in logs); Claude not run live; accepted 2026-11-15 |
+| 5A - Review and resolution | Finished | Review (append-only history) and resolve endpoints, migrations 00007 and 00008 (job status `cancelled`: resolving stops analysis), detail `review` and `resolution`, two code review rounds fixed (review race, claim safeguard, duplicate JSON keys, indexed latest review), and Postman Review and Resolution folder; accepted 2026-11-15 |
 
 The full incident and AI workflows remain on the blueprint. Results come from the
 fake, Claude, or OpenAI analyzer, labeled with `source`, `model_name`, and
-`prompt_version`. Reanalysis, result history, review, resolution, similar-incident
-retrieval, and AI tools need a new plan and an explicit request.
+`prompt_version`; engineers review analyses and record resolutions. Reanalysis,
+result history, similar-incident retrieval, and AI tools need a new plan and an
+explicit request.
 Lasting contracts and commands are in the [API reference](API-Reference.md)
 (including [incident analysis](API-Reference.md#analysis)), the
 [worker and analysis guide](Worker-and-Analysis.md) (including the

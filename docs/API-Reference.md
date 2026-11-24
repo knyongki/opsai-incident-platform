@@ -64,8 +64,8 @@ curl.exe -i http://127.0.0.1:8080/ready
 ```powershell
 $base = 'http://127.0.0.1:8080/api/v1/devices'
 $body = @{
-    name = 'AMR-07'
-    type = 'amr'
+    name = 'Robot-07'
+    type = 'robot'
     location = 'Assembly line 1'
     metadata = @{ manufacturer = 'Example' }
 } | ConvertTo-Json -Depth 10
@@ -86,7 +86,7 @@ Invoke-WebRequest -Method Delete -Uri "$base/$deviceId" -UseBasicParsing
 | `location` | Nullable text, at most 500 characters |
 | `metadata` | JSON object up to 16 KiB; defaults to `{}` |
 
-Suggested types include `amr`, `conveyor`, `plc`, `robot`, and `other`; other
+Suggested types include `robot`, `conveyor`, `plc`, and `other`; other
 nonblank values are accepted. NUL characters are rejected, request bodies are
 limited to 64 KiB, and duplicate device names are allowed. These limits are
 application rules; the database columns are plain TEXT.
@@ -104,10 +104,13 @@ by an incident returns 409 `CONFLICT`. Each operation has a five-second deadline
 | --- | --- |
 | `POST /api/v1/incidents` | 202 `{"data":{"id":"…","status":"open","analysis_status":"queued"}}` |
 | `GET /api/v1/incidents` | 200 page of incident summaries |
-| `GET /api/v1/incidents/{id}` | 200 complete incident, including `analysis` |
+| `GET /api/v1/incidents/{id}` | 200 complete incident, including `analysis`, `review`, and `resolution` |
+| `POST /api/v1/incidents/{id}/review` | 201 review of the stored analysis |
+| `POST /api/v1/incidents/{id}/resolve` | 201 resolution; the incident becomes `resolved` |
 
-The collection route allows `GET, POST`; detail allows `GET`. Each operation has
-a five-second deadline. Reads never modify incidents or jobs.
+The collection route allows `GET, POST`; detail allows `GET`; review and resolve
+allow `POST`. Each operation has a five-second deadline. Reads never modify
+incidents or jobs; review and resolve are the only incident update endpoints.
 
 ### Create an incident
 
@@ -126,7 +129,7 @@ Repeating the request creates another incident and job (no idempotency key).
 | `raw_logs` | Optional (defaults to `[]`); at most 100 strings of 1,000 characters each; null array/entries rejected |
 | `occurred_at` | Optional/null; RFC3339 timestamp with offset; normalized to UTC; future dates allowed |
 
-NUL and invalid UTF-8 text, unknown fields, malformed or multiple JSON values, and
+NUL and invalid UTF-8 text, unknown or duplicate fields, malformed or multiple JSON values, and
 bodies larger than 256 KiB return 400 `VALIDATION_ERROR`. A missing device returns
 404 `NOT_FOUND`. Incident records persist; there is no delete endpoint.
 
@@ -137,7 +140,7 @@ retries update the same job row; reanalysis history is not modeled.
 
 ```powershell
 $base = 'http://127.0.0.1:8080'
-$deviceBody = @{ name = 'Demo incident device'; type = 'amr' } | ConvertTo-Json
+$deviceBody = @{ name = 'Demo incident device'; type = 'robot' } | ConvertTo-Json
 $demoDevice = Invoke-RestMethod -Method Post -Uri "$base/api/v1/devices" -ContentType 'application/json' -Body $deviceBody
 $incidentBody = @{
     device_id = $demoDevice.data.id
@@ -204,7 +207,7 @@ Invoke-RestMethod "$base/api/v1/incidents/$incidentId"
 ```
 
 Detail returns the summary fields plus `description`, `raw_logs`, `resolved_at`,
-and `analysis`. `alarm_code`, `occurred_at`, and `resolved_at` are JSON null when
+`analysis`, `review`, and `resolution`. `alarm_code`, `occurred_at`, and `resolved_at` are JSON null when
 absent; `raw_logs` is always an array. An invalid UUID returns 400 and a
 nonexistent incident returns 404 `NOT_FOUND`.
 
@@ -217,16 +220,79 @@ as the job, so `status` and `analysis_status` always agree within one response:
 | `analyzing` | A worker claimed the job, or a retry is waiting | `running` or `queued` |
 | `analyzed` | A validated result is stored | `completed` |
 | `analysis_failed` | The job failed permanently or ran out of attempts | `failed` |
-| `resolved` | Reserved; no endpoint sets it yet, and the worker never overwrites it | any |
+| `resolved` | An engineer recorded the verified resolution; the worker never overwrites it | any |
 
 Incidents whose job finished before this lifecycle existed keep `open`; they are
 not backfilled. `updated_at` changes with each transition.
 
 `analysis_status` comes from the incident's job: `pending` is shown as `queued`;
-`running`, `completed`, and `failed` keep their names. Job IDs, attempt counts,
+`running`, `completed`, `failed`, and `cancelled` keep their names. `cancelled`
+means the incident was resolved before its analysis ran, so no provider was called. Job IDs, attempt counts,
 lock timestamps, and internal error codes are never exposed. A missing or invalid
 job is a storage invariant failure and returns 500 `INTERNAL_ERROR` rather than
 hiding the incident.
+
+### Review and resolution
+
+Engineers record their verdict on the AI analysis and the verified fix. Request
+bodies follow the same rules as incident creation: one JSON object, unknown fields,
+duplicate keys (including escaped spellings), trailing JSON, NUL, and invalid UTF-8
+rejected with 400, at most 64 KiB. Text is
+stored as given. There is no authentication yet, so `reviewed_by` and
+`resolved_by` are unverified free-text names.
+
+**`POST /api/v1/incidents/{id}/review`** (201)
+
+| Field | Contract |
+| --- | --- |
+| `decision` | Required: `accepted` or `rejected` |
+| `notes` | Optional/null, at most 2,000 characters; required and nonblank when `rejected` |
+| `reviewed_by` | Required, nonblank, at most 200 characters |
+
+The response holds `id`, `analysis_id`, `decision`, `notes`, `reviewed_by`, and
+`created_at`. Reviews are append-only history: an analysis can be reviewed again,
+for example after new findings, and detail shows the latest review. Reviewing works
+on resolved incidents too. A missing incident returns 404; an incident without a
+stored analysis returns 409 `CONFLICT`. A review does not change the incident status.
+
+**`POST /api/v1/incidents/{id}/resolve`** (201)
+
+| Field | Contract |
+| --- | --- |
+| `root_cause` | Required, nonblank, at most 2,000 characters |
+| `corrective_action` | Required, nonblank, at most 2,000 characters |
+| `preventive_action` | Optional/null, at most 2,000 characters |
+| `resolved_by` | Required, nonblank, at most 200 characters |
+
+The response holds `id`, `incident_id`, `root_cause`, `corrective_action`,
+`preventive_action`, `resolved_by`, and `created_at`. Resolving stores the
+resolution and sets `status: resolved` and `resolved_at` in one transaction. It works
+from any status, whether or not the analysis finished or was reviewed: the
+engineer's verified root cause is what counts. It returns 409 `CONFLICT` only when
+the incident already has a resolution record, so an incident marked resolved before
+resolutions existed can still record one. Concurrent requests are serialized, so
+exactly one wins.
+
+Resolving also stops further analysis, so a closed incident never causes a billed
+provider call: a queued job becomes `cancelled` (code `INCIDENT_RESOLVED`). A job
+that is already running finishes; its result is stored if it succeeds, and a retry,
+lease recovery, or release becomes `cancelled` instead of returning to the queue.
+The status stays `resolved` throughout.
+
+```powershell
+$review = @{ decision = 'accepted'; notes = 'Matches the on-site check.'; reviewed_by = 'Engineer A' } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri "$base/api/v1/incidents/$incidentId/review" -ContentType 'application/json' -Body $review
+$resolution = @{ root_cause = 'Dust on the position sensor'; corrective_action = 'Cleaned the sensor'; resolved_by = 'Engineer A' } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri "$base/api/v1/incidents/$incidentId/resolve" -ContentType 'application/json' -Body $resolution
+```
+
+In detail, `review` is the latest review or null, and `resolution` is the
+resolution or null. Incidents marked `resolved` before resolutions existed keep a
+null `resolution`. A stored review that does not belong to the incident's analysis,
+or a resolution on an incident that is not resolved, is an invariant failure and
+returns 500 `INTERNAL_ERROR`. Storage (migration `00007`): `analysis_reviews`
+(append-only, indexed by incident and time) and `incident_resolutions` (one per
+incident).
 
 ### Analysis
 

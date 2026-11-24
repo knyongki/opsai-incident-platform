@@ -46,6 +46,10 @@ type Repository interface {
 	Create(context.Context, Creation) (Result, error)
 	List(context.Context, ListQuery) ([]Summary, error)
 	Get(context.Context, string) (Detail, error)
+	// Review appends an engineer review of the stored analysis.
+	Review(context.Context, ReviewCreation) (Review, error)
+	// Resolve records the resolution and marks the incident resolved atomically.
+	Resolve(context.Context, ResolutionCreation) (Resolution, error)
 }
 
 type Service struct{ repo Repository }

@@ -24,7 +24,7 @@ func analysisStatus(status pgtype.Text) (string, error) {
 		switch status.String {
 		case "pending":
 			return "queued", nil
-		case "running", "completed", "failed":
+		case "running", "completed", "failed", "cancelled":
 			return status.String, nil
 		}
 	}
@@ -116,12 +116,20 @@ func (r *IncidentRepository) Get(ctx context.Context, id string) (incident.Detai
 	if err != nil {
 		return incident.Detail{}, err
 	}
+	review, err := incidentReview(row)
+	if err != nil {
+		return incident.Detail{}, err
+	}
+	resolution, err := incidentResolution(row)
+	if err != nil {
+		return incident.Detail{}, err
+	}
 	logs := row.RawLogs
 	if logs == nil {
 		logs = []string{}
 	}
 	return incident.Detail{Summary: summary, Description: row.Description, RawLogs: logs,
-		ResolvedAt: timePointer(row.ResolvedAt), Analysis: stored}, nil
+		ResolvedAt: timePointer(row.ResolvedAt), Analysis: stored, Review: review, Resolution: resolution}, nil
 }
 
 // incidentAnalysis revalidates stored output instead of trusting the database, so
@@ -155,4 +163,36 @@ func incidentAnalysis(row dbgen.GetIncidentRow, analysisStatus string) (*inciden
 		a.PromptVersion = &provenance.PromptVersion
 	}
 	return a, nil
+}
+
+// incidentReview maps the latest review. A review must belong to the incident's
+// stored analysis; anything else is a sanitized invariant failure. Text limits are
+// checked when a review is written, not when it is read, so a later limit change
+// cannot make old reviews unreadable.
+func incidentReview(row dbgen.GetIncidentRow) (*incident.Review, error) {
+	if !row.ReviewID.Valid {
+		return nil, nil
+	}
+	decision := row.ReviewDecision.String
+	if !row.AnalysisID.Valid || row.ReviewAnalysisID != row.AnalysisID || !row.ReviewCreatedAt.Valid ||
+		(decision != incident.DecisionAccepted && decision != incident.DecisionRejected) {
+		return nil, incident.ErrRepository
+	}
+	review := domainReview(row.ReviewID, row.ReviewAnalysisID, decision, row.ReviewNotes, row.ReviewReviewedBy.String, row.ReviewCreatedAt)
+	return &review, nil
+}
+
+// incidentResolution maps the resolution, which only a resolved incident can have.
+// Incidents marked resolved before resolutions existed keep a null resolution.
+func incidentResolution(row dbgen.GetIncidentRow) (*incident.Resolution, error) {
+	if !row.ResolutionID.Valid {
+		return nil, nil
+	}
+	if row.Status != "resolved" || !row.ResolvedAt.Valid || !row.ResolutionCreatedAt.Valid {
+		return nil, incident.ErrRepository
+	}
+	resolution := domainResolution(row.ResolutionID, row.ID, row.ResolutionRootCause.String,
+		row.ResolutionCorrectiveAction.String, row.ResolutionPreventiveAction, row.ResolutionResolvedBy.String,
+		row.ResolutionCreatedAt)
+	return &resolution, nil
 }

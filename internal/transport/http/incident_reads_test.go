@@ -131,11 +131,16 @@ func TestIncidentDetailHTTP(t *testing.T) {
 		t.Fatal("detail JSON")
 	}
 	d := envelope.Data
-	if len(d) != 14 || d["description"] != "Full description" || d["resolved_at"] != nil || d["alarm_code"] != nil || d["occurred_at"] != nil || len(d["raw_logs"].([]any)) != 1 {
+	if len(d) != 16 || d["description"] != "Full description" || d["resolved_at"] != nil || d["alarm_code"] != nil || d["occurred_at"] != nil || len(d["raw_logs"].([]any)) != 1 {
 		t.Fatal("detail shape")
 	}
 	if a, ok := d["analysis"]; !ok || a != nil {
 		t.Fatal("detail without a stored result must include analysis: null")
+	}
+	for _, key := range []string{"review", "resolution"} {
+		if v, ok := d[key]; !ok || v != nil {
+			t.Fatalf("detail before any review or resolution must include %s: null", key)
+		}
 	}
 	for _, key := range []string{"job_id", "attempt_count", "locked_at", "last_error", "claim_token"} {
 		if _, ok := d[key]; ok {

@@ -34,6 +34,10 @@ type Detail struct {
 	ResolvedAt  *time.Time `json:"resolved_at"`
 	// Analysis is nil until a validated result is stored, including legacy completed jobs.
 	Analysis *Analysis `json:"analysis"`
+	// Review is the latest engineer review, or nil before any review.
+	Review *Review `json:"review"`
+	// Resolution is nil until the incident is resolved through the API.
+	Resolution *Resolution `json:"resolution"`
 }
 
 // Analysis is a stored result, revalidated on every read. ID, version, source,

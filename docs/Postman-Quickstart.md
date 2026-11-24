@@ -63,7 +63,10 @@ the job is completed, and check `source`, `model_name`, and `prompt_version`
 (null for fake, set for Claude and OpenAI). To see a stored fake result, run **Incidents - Worker
 Result** with the [main-database worker](Local-Automation-Setup.md#fake-worker-on-the-main-database)
 or against the [isolated worker setup](Local-Automation-Setup.md#isolated-fake-worker);
-it fails without a running worker.
+it fails without a running worker. **Incidents - Review and Resolution** needs a
+running worker too: it waits for the analysis, checks that a rejection without
+notes is refused, records an accepted review, resolves the incident, checks that a
+second resolve returns 409, and reads the resolved detail. Its records persist.
 HTTP assertions do not replace the repository transaction integration tests.
 
 ## 4. Stop

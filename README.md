@@ -2,7 +2,7 @@
 
 **AI-assisted incident analysis for industrial equipment.**
 
-When an AMR, conveyor, or PLC-connected machine raises an alarm, engineers
+When a robot, conveyor, or PLC-connected machine raises an alarm, engineers
 usually piece together logs, symptoms, and past fixes by hand. OpsAI gives that
 work a home: you register equipment, report an incident with its alarm and logs,
 and a background worker analyzes it and attaches a structured, validated
@@ -28,6 +28,9 @@ not replace qualified engineering judgment.
 - **Get structured analysis:** a separate worker processes each job and stores a
   strictly validated result, shown on the incident as `analysis`. The incident
   status follows along: `open` → `analyzing` → `analyzed` or `analysis_failed`.
+- **Review and resolve:** engineers accept or reject the AI analysis (every review
+  is kept) and record the verified root cause and fix, which marks the incident
+  `resolved`.
 
 ## How it works
 
@@ -106,7 +109,9 @@ API key; each analysis is billed.
 | `PATCH /api/v1/devices/{id}`, `DELETE /api/v1/devices/{id}` | Update or delete a device |
 | `POST /api/v1/incidents` | Report an incident; queues its analysis |
 | `GET /api/v1/incidents` | List incidents with filters and cursor pagination |
-| `GET /api/v1/incidents/{id}` | Full incident, job status, and `analysis` |
+| `GET /api/v1/incidents/{id}` | Full incident, job status, `analysis`, `review`, and `resolution` |
+| `POST /api/v1/incidents/{id}/review` | Accept or reject the AI analysis |
+| `POST /api/v1/incidents/{id}/resolve` | Record the verified resolution |
 
 Example incident detail after analysis (fields shortened):
 
@@ -213,8 +218,9 @@ for reads and writes, and 60 seconds for idle connections.
 
 Planned work from the [project blueprint](docs/OpsAI-Project-Blueprint.md):
 
-- Read-only AI tools and similar-incident retrieval for richer analysis context.
-- Retrieval of similar resolved incidents, engineer review, and resolution.
+- Retrieval of similar resolved incidents, and read-only AI tools, for richer
+  analysis context.
+- An evaluation dataset to score the analyzers.
 - Authentication and roles, MQTT telemetry, OpenAPI docs, and CI.
 
 Milestone status is tracked in [docs/Tasks.md](docs/Tasks.md). Contributor rules

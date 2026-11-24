@@ -189,8 +189,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-local.ps1 -Int
 ```
 
 After migrations it sets `OPSAI_TEST_DATABASE_URL` from the validated localhost
-`DATABASE_URL` for this process only, runs the device, incident creation, and
-incident read integration tests, and fails on any SKIP. It changes data exactly
+`DATABASE_URL` for this process only, runs the device, incident creation, incident
+read, and review/resolution integration tests, and fails on any SKIP. It changes data exactly
 as the manual command below does. The job and worker suite stays manual because it
 needs the isolated worker database with no workers running. `-Integration`
 cannot be combined with `-ChecksOnly` or `-StartApi`.
@@ -212,7 +212,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command {
     $settings = Read-LocalEnvironment -Root (Get-Location).Path
     $env:OPSAI_TEST_DATABASE_URL = $settings.DATABASE_URL
     go test -tags=integration ./internal/platform/database `
-        -run 'Test(DeviceRepository|IncidentRepository|IncidentReads)Integration' -count=1 -v
+        -run 'Test(DeviceRepository|IncidentRepository|IncidentReads|IncidentResolution)Integration' -count=1 -v
     exit $LASTEXITCODE
 }
 ```

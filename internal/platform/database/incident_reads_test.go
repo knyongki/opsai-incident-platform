@@ -3,6 +3,7 @@ package database
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -125,5 +126,87 @@ func TestIncidentAnalysisConversion(t *testing.T) {
 				t.Fatalf("invalid stored analysis accepted: %+v %v", got, err)
 			}
 		})
+	}
+}
+
+func TestIncidentReviewAndResolutionConversion(t *testing.T) {
+	analysisID, _ := uuid("87654321-4321-4321-8321-cba987654321")
+	reviewID, _ := uuid("11111111-1111-4111-8111-111111111111")
+	resolutionID, _ := uuid("22222222-2222-4222-8222-222222222222")
+	at := pgtype.Timestamptz{Time: time.Date(2026, 11, 15, 16, 0, 0, 0, time.FixedZone("offset", 7*3600)), Valid: true}
+	reviewed := func() dbgen.GetIncidentRow {
+		return dbgen.GetIncidentRow{AnalysisID: analysisID, ReviewID: reviewID, ReviewAnalysisID: analysisID,
+			ReviewDecision: pgtype.Text{String: "accepted", Valid: true}, ReviewReviewedBy: pgtype.Text{String: "Engineer A", Valid: true},
+			ReviewCreatedAt: at}
+	}
+	if got, err := incidentReview(dbgen.GetIncidentRow{}); got != nil || err != nil {
+		t.Fatal("no review row must map to null")
+	}
+	got, err := incidentReview(reviewed())
+	if err != nil || got == nil || got.Decision != "accepted" || got.Notes != nil || got.ReviewedBy != "Engineer A" ||
+		got.AnalysisID != "87654321-4321-4321-8321-cba987654321" || got.CreatedAt.Location() != time.UTC {
+		t.Fatalf("review conversion: %+v %v", got, err)
+	}
+	for name, mutate := range map[string]func(*dbgen.GetIncidentRow){
+		"review of another analysis": func(r *dbgen.GetIncidentRow) { r.ReviewAnalysisID = reviewID },
+		"review without analysis":    func(r *dbgen.GetIncidentRow) { r.AnalysisID = pgtype.UUID{} },
+		"unknown decision":           func(r *dbgen.GetIncidentRow) { r.ReviewDecision.String = "maybe" },
+		"missing timestamp":          func(r *dbgen.GetIncidentRow) { r.ReviewCreatedAt.Valid = false },
+	} {
+		row := reviewed()
+		mutate(&row)
+		if got, err := incidentReview(row); got != nil || !errors.Is(err, incident.ErrRepository) {
+			t.Errorf("%s accepted: %+v %v", name, got, err)
+		}
+	}
+
+	resolved := func() dbgen.GetIncidentRow {
+		return dbgen.GetIncidentRow{Status: "resolved", ResolvedAt: at, ResolutionID: resolutionID,
+			ResolutionRootCause: pgtype.Text{String: "Blocked sensor", Valid: true}, ResolutionCorrectiveAction: pgtype.Text{String: "Cleaned", Valid: true},
+			ResolutionResolvedBy: pgtype.Text{String: "Engineer B", Valid: true}, ResolutionCreatedAt: at}
+	}
+	if got, err := incidentResolution(dbgen.GetIncidentRow{Status: "resolved"}); got != nil || err != nil {
+		t.Fatal("a resolved incident from before 5A without a resolution row must map to null")
+	}
+	res, err := incidentResolution(resolved())
+	if err != nil || res == nil || res.RootCause != "Blocked sensor" || res.PreventiveAction != nil || res.CreatedAt.Location() != time.UTC {
+		t.Fatalf("resolution conversion: %+v %v", res, err)
+	}
+	for name, mutate := range map[string]func(*dbgen.GetIncidentRow){
+		"resolution on an open incident": func(r *dbgen.GetIncidentRow) { r.Status = "open" },
+		"resolution without resolved_at": func(r *dbgen.GetIncidentRow) { r.ResolvedAt.Valid = false },
+	} {
+		row := resolved()
+		mutate(&row)
+		if got, err := incidentResolution(row); got != nil || !errors.Is(err, incident.ErrRepository) {
+			t.Errorf("%s accepted: %+v %v", name, got, err)
+		}
+	}
+}
+
+// Stored reviews and resolutions are read with database-guaranteed checks only, so
+// a later change to write limits cannot make old records unreadable.
+func TestStoredReviewsSurviveLimitChanges(t *testing.T) {
+	analysisID, _ := uuid("87654321-4321-4321-8321-cba987654321")
+	reviewID, _ := uuid("11111111-1111-4111-8111-111111111111")
+	at := pgtype.Timestamptz{Time: time.Date(2026, 11, 15, 9, 0, 0, 0, time.UTC), Valid: true}
+	long := strings.Repeat("x", 5000)
+	row := dbgen.GetIncidentRow{Status: "resolved", ResolvedAt: at, AnalysisID: analysisID, ReviewID: reviewID, ReviewAnalysisID: analysisID,
+		ReviewDecision: pgtype.Text{String: "rejected", Valid: true}, ReviewNotes: pgtype.Text{String: long, Valid: true},
+		ReviewReviewedBy: pgtype.Text{String: strings.Repeat("n", 300), Valid: true}, ReviewCreatedAt: at,
+		ResolutionID: reviewID, ResolutionRootCause: pgtype.Text{String: long, Valid: true},
+		ResolutionCorrectiveAction: pgtype.Text{String: long, Valid: true}, ResolutionResolvedBy: pgtype.Text{String: "A", Valid: true},
+		ResolutionCreatedAt: at}
+	if r, err := incidentReview(row); err != nil || r == nil || len(*r.Notes) != 5000 {
+		t.Fatalf("an old review longer than today's limits is unreadable: %v", err)
+	}
+	if r, err := incidentResolution(row); err != nil || r == nil || len(r.RootCause) != 5000 {
+		t.Fatalf("an old resolution longer than today's limits is unreadable: %v", err)
+	}
+}
+
+func TestCancelledAnalysisStatus(t *testing.T) {
+	if got, err := analysisStatus(pgtype.Text{String: "cancelled", Valid: true}); err != nil || got != "cancelled" {
+		t.Fatalf("cancelled job maps to %q, %v", got, err)
 	}
 }

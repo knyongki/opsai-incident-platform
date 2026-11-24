@@ -1,0 +1,32 @@
+$kind: http-request
+url: '{{base_url}}/api/v1/incidents/{{review_incident_id}}/resolve'
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "root_cause": "Dust on the position sensor",
+      "corrective_action": "Cleaned the sensor and re-ran the task",
+      "preventive_action": "Add sensor cleaning to the weekly checklist",
+      "resolved_by": "Demo engineer"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      const id = pm.collectionVariables.get('review_incident_id');
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id || '')) throw new Error('Run Create Review Incident successfully first.');
+      pm.variables.set('review_incident_id', id);
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Status is 201', () => pm.response.to.have.status(201));
+      pm.test('Resolution is recorded', () => {
+        const r = pm.response.json().data;
+        pm.expect(r).to.have.all.keys('id', 'incident_id', 'root_cause', 'corrective_action', 'preventive_action', 'resolved_by', 'created_at');
+        pm.expect(r.incident_id).to.eql(pm.collectionVariables.get('review_incident_id'));
+        pm.expect(r.root_cause).to.eql('Dust on the position sensor');
+      });
+    language: text/javascript
+order: 6000

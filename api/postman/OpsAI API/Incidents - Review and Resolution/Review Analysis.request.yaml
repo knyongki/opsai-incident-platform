@@ -1,0 +1,32 @@
+$kind: http-request
+url: '{{base_url}}/api/v1/incidents/{{review_incident_id}}/review'
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "decision": "accepted",
+      "notes": "Matches the on-site check.",
+      "reviewed_by": "Demo engineer"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      const id = pm.collectionVariables.get('review_incident_id');
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id || '')) throw new Error('Run Create Review Incident successfully first.');
+      pm.variables.set('review_incident_id', id);
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Status is 201', () => pm.response.to.have.status(201));
+      pm.test('Review is recorded', () => {
+        const r = pm.response.json().data;
+        pm.expect(r).to.have.all.keys('id', 'analysis_id', 'decision', 'notes', 'reviewed_by', 'created_at');
+        pm.expect(r.id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+        pm.expect(r.decision).to.eql('accepted');
+        pm.expect(r.reviewed_by).to.eql('Demo engineer');
+      });
+    language: text/javascript
+order: 5000

@@ -22,6 +22,16 @@ type AnalysisJob struct {
 	LeaseExpiresAt pgtype.Timestamptz
 }
 
+type AnalysisReview struct {
+	ID         pgtype.UUID
+	AnalysisID pgtype.UUID
+	IncidentID pgtype.UUID
+	Decision   string
+	Notes      pgtype.Text
+	ReviewedBy string
+	CreatedAt  pgtype.Timestamptz
+}
+
 type Device struct {
 	ID        pgtype.UUID
 	Name      string
@@ -57,4 +67,14 @@ type IncidentAnalysis struct {
 	CreatedAt     pgtype.Timestamptz
 	ModelName     pgtype.Text
 	PromptVersion pgtype.Text
+}
+
+type IncidentResolution struct {
+	ID               pgtype.UUID
+	IncidentID       pgtype.UUID
+	RootCause        string
+	CorrectiveAction string
+	PreventiveAction pgtype.Text
+	ResolvedBy       string
+	CreatedAt        pgtype.Timestamptz
 }

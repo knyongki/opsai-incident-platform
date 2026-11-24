@@ -50,6 +50,14 @@ func jobFixtures(t *testing.T, pool *pgxpool.Pool, ctx context.Context, n int) [
 	t.Cleanup(func() {
 		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
+		for _, q := range []string{
+			"DELETE FROM analysis_reviews WHERE incident_id IN (SELECT id FROM incidents WHERE device_id=$1)",
+			"DELETE FROM incident_resolutions WHERE incident_id IN (SELECT id FROM incidents WHERE device_id=$1)",
+		} {
+			if _, err := pool.Exec(cleanup, q, d.ID); err != nil {
+				t.Error("review cleanup failed")
+			}
+		}
 		if _, err := pool.Exec(cleanup, "DELETE FROM incident_analyses WHERE incident_id IN (SELECT id FROM incidents WHERE device_id=$1)", d.ID); err != nil {
 			t.Error("analysis cleanup failed")
 		}

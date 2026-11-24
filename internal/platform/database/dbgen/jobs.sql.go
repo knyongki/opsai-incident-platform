@@ -16,6 +16,9 @@ WITH candidate AS (
     SELECT id FROM analysis_jobs
     WHERE status = 'pending' AND available_at <= clock_timestamp()
         AND attempt_count < $3::integer
+        -- A resolved incident is never analyzed, even if a path forgot to cancel its job.
+        AND NOT EXISTS (SELECT 1 FROM incidents i
+                        WHERE i.id = analysis_jobs.incident_id AND i.status = 'resolved')
     ORDER BY available_at, id
     LIMIT 1 FOR UPDATE SKIP LOCKED
 )
@@ -135,6 +138,17 @@ func (q *Queries) GetClaimedAnalysisInput(ctx context.Context, arg GetClaimedAna
 	return i, err
 }
 
+const incidentIsResolved = `-- name: IncidentIsResolved :one
+SELECT status = 'resolved' AS resolved FROM incidents WHERE id = $1
+`
+
+func (q *Queries) IncidentIsResolved(ctx context.Context, id pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, incidentIsResolved, id)
+	var resolved bool
+	err := row.Scan(&resolved)
+	return resolved, err
+}
+
 const insertIncidentAnalysis = `-- name: InsertIncidentAnalysis :exec
 INSERT INTO incident_analyses (id, incident_id, schema_version, source, result, model_name, prompt_version)
 VALUES ($1::uuid, $2::uuid, $3::integer,
@@ -189,22 +203,40 @@ func (q *Queries) LockAnalysisJob(ctx context.Context, id pgtype.UUID) (Analysis
 }
 
 const lockRecoverableAnalysisJobs = `-- name: LockRecoverableAnalysisJobs :many
-SELECT id, incident_id, status, attempt_count, available_at, locked_at, last_error, created_at, updated_at, claim_token, lease_expires_at FROM analysis_jobs
-WHERE (status = 'running' AND lease_expires_at <= clock_timestamp())
-   OR (status = 'pending' AND attempt_count >= $1::integer)
-ORDER BY available_at, id
-LIMIT 100 FOR UPDATE SKIP LOCKED
+SELECT j.id, j.incident_id, j.status, j.attempt_count, j.available_at, j.locked_at, j.last_error, j.created_at, j.updated_at, j.claim_token, j.lease_expires_at, (i.status = 'resolved')::boolean AS incident_resolved
+FROM analysis_jobs j
+JOIN incidents i ON i.id = j.incident_id
+WHERE (j.status = 'running' AND j.lease_expires_at <= clock_timestamp())
+   OR (j.status = 'pending' AND j.attempt_count >= $1::integer)
+ORDER BY j.available_at, j.id
+LIMIT 100 FOR UPDATE OF j SKIP LOCKED
 `
 
-func (q *Queries) LockRecoverableAnalysisJobs(ctx context.Context, maxAttempts int32) ([]AnalysisJob, error) {
+type LockRecoverableAnalysisJobsRow struct {
+	ID               pgtype.UUID
+	IncidentID       pgtype.UUID
+	Status           string
+	AttemptCount     int32
+	AvailableAt      pgtype.Timestamptz
+	LockedAt         pgtype.Timestamptz
+	LastError        pgtype.Text
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	ClaimToken       pgtype.UUID
+	LeaseExpiresAt   pgtype.Timestamptz
+	IncidentResolved bool
+}
+
+// incident_resolved is read with the job, so recovery needs no extra query per row.
+func (q *Queries) LockRecoverableAnalysisJobs(ctx context.Context, maxAttempts int32) ([]LockRecoverableAnalysisJobsRow, error) {
 	rows, err := q.db.Query(ctx, lockRecoverableAnalysisJobs, maxAttempts)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []AnalysisJob
+	var items []LockRecoverableAnalysisJobsRow
 	for rows.Next() {
-		var i AnalysisJob
+		var i LockRecoverableAnalysisJobsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.IncidentID,
@@ -217,6 +249,7 @@ func (q *Queries) LockRecoverableAnalysisJobs(ctx context.Context, maxAttempts i
 			&i.UpdatedAt,
 			&i.ClaimToken,
 			&i.LeaseExpiresAt,
+			&i.IncidentResolved,
 		); err != nil {
 			return nil, err
 		}

@@ -143,22 +143,19 @@ func (r *JobRepository) Finish(ctx context.Context, job worker.Job, outcome work
 		if outcome.Status == "pending" && int(row.AttemptCount) >= r.policy.MaxAttempts {
 			outcome.Status, outcome.Delay = "failed", 0
 		}
-		n, err := q.FinishAnalysisJob(ctx, dbgen.FinishAnalysisJobParams{
-			ID: id, ClaimToken: token, NextStatus: outcome.Status, DelayMs: outcome.Delay.Milliseconds(),
-			ErrorCode: pgtype.Text{String: outcome.Code, Valid: outcome.Code != ""},
-		})
-		if err != nil {
-			return worker.ErrRepository
+		if outcome, err = cancelIfResolved(ctx, q, row.IncidentID, outcome); err != nil {
+			return err
 		}
-		if n != 1 {
-			return worker.ErrOwnership
+		if err := finishOwned(ctx, q, id, token, outcome); err != nil {
+			return err
 		}
 		return setIncidentStatus(ctx, q, row.IncidentID, outcome.Status)
 	})
 }
 
 // Release returns an owned job to pending, gives its attempt back, and reopens the
-// incident, so a configuration problem never fails or charges the job.
+// incident, so a configuration problem never fails or charges the job. A job whose
+// incident is already resolved is cancelled instead and the incident stays resolved.
 func (r *JobRepository) Release(ctx context.Context, job worker.Job, code string) error {
 	id, err := uuid(job.ID)
 	if err != nil {
@@ -178,6 +175,13 @@ func (r *JobRepository) Release(ctx context.Context, job worker.Job, code string
 		}
 		if row.Status != "running" || row.ClaimToken != token {
 			return worker.ErrOwnership
+		}
+		next, err := cancelIfResolved(ctx, q, row.IncidentID, worker.Outcome{Status: "pending"})
+		if err != nil {
+			return err
+		}
+		if next.Status == "cancelled" {
+			return finishOwned(ctx, q, id, token, next)
 		}
 		n, err := q.ReleaseAnalysisJob(ctx, dbgen.ReleaseAnalysisJobParams{
 			ID: id, ClaimToken: token, ErrorCode: code, DelayMs: r.policy.RetryBase.Milliseconds(),
@@ -242,14 +246,8 @@ func (r *JobRepository) FinishWithResult(ctx context.Context, job worker.Job, re
 		}); err != nil {
 			return worker.ErrRepository
 		}
-		n, err := q.FinishAnalysisJob(ctx, dbgen.FinishAnalysisJobParams{
-			ID: id, ClaimToken: token, NextStatus: "completed",
-		})
-		if err != nil {
-			return worker.ErrRepository
-		}
-		if n != 1 {
-			return worker.ErrOwnership
+		if err := finishOwned(ctx, q, id, token, worker.Outcome{Status: "completed"}); err != nil {
+			return err
 		}
 		return setIncidentStatus(ctx, q, row.IncidentID, "completed")
 	})
@@ -265,10 +263,10 @@ func (r *JobRepository) Recover(ctx context.Context) error {
 			if row.Status == "pending" {
 				code = "ATTEMPTS_EXHAUSTED"
 			}
-			outcome := r.policy.Failure(int(row.AttemptCount), code, true)
+			outcome := resolvedOutcome(row.IncidentResolved, r.policy.Failure(int(row.AttemptCount), code, true))
 			n, err := q.RecoverAnalysisJob(ctx, dbgen.RecoverAnalysisJobParams{
 				ID: row.ID, ClaimToken: row.ClaimToken, MaxAttempts: int32(r.policy.MaxAttempts),
-				NextStatus: outcome.Status, DelayMs: outcome.Delay.Milliseconds(), ErrorCode: code,
+				NextStatus: outcome.Status, DelayMs: outcome.Delay.Milliseconds(), ErrorCode: outcome.Code,
 			})
 			if err != nil || n != 1 {
 				return worker.ErrRepository
@@ -279,6 +277,45 @@ func (r *JobRepository) Recover(ctx context.Context) error {
 		}
 		return nil
 	})
+}
+
+// resolvedOutcome turns a job that would go back to the queue into a cancelled job
+// when its incident is already resolved, so no further provider call is made. The
+// claim query also skips resolved incidents, as a second safeguard.
+func resolvedOutcome(resolved bool, outcome worker.Outcome) worker.Outcome {
+	if resolved && outcome.Status == "pending" {
+		return worker.Outcome{Status: "cancelled", Code: "INCIDENT_RESOLVED"}
+	}
+	return outcome
+}
+
+// cancelIfResolved applies resolvedOutcome after the job row is locked, so it sees
+// any committed resolution.
+func cancelIfResolved(ctx context.Context, q *dbgen.Queries, incidentID pgtype.UUID, outcome worker.Outcome) (worker.Outcome, error) {
+	if outcome.Status != "pending" {
+		return outcome, nil
+	}
+	resolved, err := q.IncidentIsResolved(ctx, incidentID)
+	if err != nil {
+		return outcome, worker.ErrRepository
+	}
+	return resolvedOutcome(resolved, outcome), nil
+}
+
+// finishOwned writes a job's final or retry state; it applies only while the caller
+// still owns an unexpired claim.
+func finishOwned(ctx context.Context, q *dbgen.Queries, id, token pgtype.UUID, outcome worker.Outcome) error {
+	n, err := q.FinishAnalysisJob(ctx, dbgen.FinishAnalysisJobParams{
+		ID: id, ClaimToken: token, NextStatus: outcome.Status, DelayMs: outcome.Delay.Milliseconds(),
+		ErrorCode: pgtype.Text{String: outcome.Code, Valid: outcome.Code != ""},
+	})
+	if err != nil {
+		return worker.ErrRepository
+	}
+	if n != 1 {
+		return worker.ErrOwnership
+	}
+	return nil
 }
 
 // setIncidentStatus moves the incident with its job inside the same transaction.

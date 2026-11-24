@@ -44,9 +44,12 @@ analyzers behind the worker's Analyzer interface with one shared versioned promp
 the approved official SDKs github.com/anthropics/anthropic-sdk-go/v2 and
 github.com/openai/openai-go/v3, migrations 00005 and 00006, and the additive
 analysis provenance fields. Live Claude and OpenAI runs cost money and need the
-user's go-ahead each time.
+user's go-ahead each time. Milestone 5A is complete: the review and resolve
+endpoints (the only incident update endpoints), migrations 00007 and 00008 (00008
+adds the `cancelled` job status, so resolving stops further analysis), tests, local
+Postman, and docs.
 No later milestone is authorized yet.
-Do not add incident update endpoints, more AI providers, AI tools or retrieval, MQTT,
+Do not add further incident update endpoints, more AI providers, AI tools or retrieval, MQTT,
 authentication, cloud synchronization, CI workflows, or later features without
 an explicit new user request. The blueprint is a roadmap, not blanket authorization.
 
@@ -68,7 +71,7 @@ not authorization to implement later features.
 - `internal/config` loads and validates environment configuration.
 - `internal/platform/logging` constructs `log/slog` structured logging.
 - `internal/device` owns device models, validation, service logic, and the repository interface.
-- `internal/incident` owns incident creation validation, service logic, and the atomic repository contract.
+- `internal/incident` owns incident creation, review, and resolution validation, service logic, and the atomic repository contract.
 - `internal/platform/database` owns PostgreSQL pooling, startup checks, and device/incident repositories.
 - `db/migrations` holds Goose migrations; `db/queries` holds SQL queries and
   `db/sqlc.yaml` configures generation into `internal/platform/database/dbgen`.

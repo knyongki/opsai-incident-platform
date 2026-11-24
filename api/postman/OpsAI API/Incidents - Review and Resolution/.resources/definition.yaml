@@ -1,0 +1,3 @@
+$kind: collection
+description: Run in order while a worker (fake, claude, or openai) processes the API's database. Creates its own device and incident, waits until the analysis is stored, then reviews it (one rejected request without notes, one accepted review), resolves the incident, checks that a second resolve is refused, and reads the final detail. Records persist. Excluded from check-local.ps1.
+order: 6000

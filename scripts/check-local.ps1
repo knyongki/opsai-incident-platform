@@ -129,7 +129,7 @@ try {
         Write-Host 'Running repository integration tests against the local database...'
         # Capture stdout only; redirected native stderr would raise errors in Windows PowerShell.
         $testOutput = @(& go test -tags=integration ./internal/platform/database `
-            -run 'Test(DeviceRepository|IncidentRepository|IncidentReads)Integration' -count=1 -v)
+            -run 'Test(DeviceRepository|IncidentRepository|IncidentReads|IncidentResolution)Integration' -count=1 -v)
         $testExit = $LASTEXITCODE
         $testOutput | ForEach-Object { Write-Host $_ }
         if ($testExit -ne 0) { throw "Repository integration tests failed (exit $testExit)." }

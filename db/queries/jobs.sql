@@ -3,6 +3,9 @@ WITH candidate AS (
     SELECT id FROM analysis_jobs
     WHERE status = 'pending' AND available_at <= clock_timestamp()
         AND attempt_count < sqlc.arg(max_attempts)::integer
+        -- A resolved incident is never analyzed, even if a path forgot to cancel its job.
+        AND NOT EXISTS (SELECT 1 FROM incidents i
+                        WHERE i.id = analysis_jobs.incident_id AND i.status = 'resolved')
     ORDER BY available_at, id
     LIMIT 1 FOR UPDATE SKIP LOCKED
 )
@@ -46,11 +49,14 @@ VALUES (sqlc.arg(id)::uuid, sqlc.arg(incident_id)::uuid, sqlc.arg(schema_version
         sqlc.narg(model_name)::text, sqlc.narg(prompt_version)::text);
 
 -- name: LockRecoverableAnalysisJobs :many
-SELECT * FROM analysis_jobs
-WHERE (status = 'running' AND lease_expires_at <= clock_timestamp())
-   OR (status = 'pending' AND attempt_count >= sqlc.arg(max_attempts)::integer)
-ORDER BY available_at, id
-LIMIT 100 FOR UPDATE SKIP LOCKED;
+-- incident_resolved is read with the job, so recovery needs no extra query per row.
+SELECT j.*, (i.status = 'resolved')::boolean AS incident_resolved
+FROM analysis_jobs j
+JOIN incidents i ON i.id = j.incident_id
+WHERE (j.status = 'running' AND j.lease_expires_at <= clock_timestamp())
+   OR (j.status = 'pending' AND j.attempt_count >= sqlc.arg(max_attempts)::integer)
+ORDER BY j.available_at, j.id
+LIMIT 100 FOR UPDATE OF j SKIP LOCKED;
 
 -- name: RecoverAnalysisJob :execrows
 UPDATE analysis_jobs
@@ -83,3 +89,6 @@ WHERE id = sqlc.arg(id)::uuid AND status = 'running'
     AND claim_token = sqlc.arg(claim_token)::uuid
     AND lease_expires_at > clock_timestamp()
     AND attempt_count > 0;
+
+-- name: IncidentIsResolved :one
+SELECT status = 'resolved' AS resolved FROM incidents WHERE id = $1;

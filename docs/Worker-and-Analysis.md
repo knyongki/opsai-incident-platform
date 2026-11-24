@@ -80,6 +80,7 @@ are left for lease recovery.
 | Provider rejected the key, access, billing, model, or effort | `pending` with the attempt given back, incident back to `open`; the worker stops | `ANALYSIS_PROVIDER_CONFIG` |
 | Input could not be loaded | `pending` with backoff | `ANALYSIS_INPUT_UNAVAILABLE` |
 | Lease expired | rescheduled or `failed` by recovery | `LEASE_EXPIRED`, `ATTEMPTS_EXHAUSTED` |
+| Incident resolved before or during analysis | `cancelled` instead of `pending`; never claimed again | `INCIDENT_RESOLVED` |
 
 Delivery is at least once: a crash can repeat execution, and a claim consumes an
 attempt even if the process dies before analysis. Retries have a fixed cap, so

@@ -11,6 +11,18 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const cancelQueuedAnalysisJob = `-- name: CancelQueuedAnalysisJob :exec
+UPDATE analysis_jobs
+SET status = 'cancelled', last_error = 'INCIDENT_RESOLVED', updated_at = clock_timestamp()
+WHERE incident_id = $1 AND status = 'pending'
+`
+
+// A queued job of a resolved incident is never sent to a provider.
+func (q *Queries) CancelQueuedAnalysisJob(ctx context.Context, incidentID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, cancelQueuedAnalysisJob, incidentID)
+	return err
+}
+
 const createAnalysisJob = `-- name: CreateAnalysisJob :one
 INSERT INTO analysis_jobs (id, incident_id) VALUES ($1, $2) RETURNING id, incident_id, status, attempt_count, available_at, locked_at, last_error, created_at, updated_at, claim_token, lease_expires_at
 `
@@ -89,37 +101,64 @@ SELECT i.id, i.device_id, i.title, i.description, i.alarm_code, i.severity, i.st
        a.id AS analysis_id, a.schema_version AS analysis_schema_version,
        a.source AS analysis_source, a.result AS analysis_result,
        a.created_at AS analysis_created_at,
-       a.model_name AS analysis_model_name, a.prompt_version AS analysis_prompt_version
+       a.model_name AS analysis_model_name, a.prompt_version AS analysis_prompt_version,
+       r.id AS review_id, r.analysis_id AS review_analysis_id, r.decision AS review_decision,
+       r.notes AS review_notes, r.reviewed_by AS review_reviewed_by, r.created_at AS review_created_at,
+       s.id AS resolution_id, s.root_cause AS resolution_root_cause,
+       s.corrective_action AS resolution_corrective_action,
+       s.preventive_action AS resolution_preventive_action,
+       s.resolved_by AS resolution_resolved_by, s.created_at AS resolution_created_at
 FROM incidents i
 LEFT JOIN analysis_jobs j ON j.incident_id = i.id
 LEFT JOIN incident_analyses a ON a.incident_id = i.id
+LEFT JOIN analysis_reviews r ON r.id = (
+    SELECT ar.id FROM analysis_reviews ar
+    WHERE ar.incident_id = i.id
+    ORDER BY ar.created_at DESC, ar.id DESC
+    LIMIT 1)
+LEFT JOIN incident_resolutions s ON s.incident_id = i.id
 WHERE i.id = $1
 `
 
 type GetIncidentRow struct {
-	ID                    pgtype.UUID
-	DeviceID              pgtype.UUID
-	Title                 string
-	Description           string
-	AlarmCode             pgtype.Text
-	Severity              string
-	Status                string
-	RawLogs               []string
-	OccurredAt            pgtype.Timestamptz
-	CreatedAt             pgtype.Timestamptz
-	UpdatedAt             pgtype.Timestamptz
-	ResolvedAt            pgtype.Timestamptz
-	JobStatus             pgtype.Text
-	AnalysisID            pgtype.UUID
-	AnalysisSchemaVersion pgtype.Int4
-	AnalysisSource        pgtype.Text
-	AnalysisResult        []byte
-	AnalysisCreatedAt     pgtype.Timestamptz
-	AnalysisModelName     pgtype.Text
-	AnalysisPromptVersion pgtype.Text
+	ID                         pgtype.UUID
+	DeviceID                   pgtype.UUID
+	Title                      string
+	Description                string
+	AlarmCode                  pgtype.Text
+	Severity                   string
+	Status                     string
+	RawLogs                    []string
+	OccurredAt                 pgtype.Timestamptz
+	CreatedAt                  pgtype.Timestamptz
+	UpdatedAt                  pgtype.Timestamptz
+	ResolvedAt                 pgtype.Timestamptz
+	JobStatus                  pgtype.Text
+	AnalysisID                 pgtype.UUID
+	AnalysisSchemaVersion      pgtype.Int4
+	AnalysisSource             pgtype.Text
+	AnalysisResult             []byte
+	AnalysisCreatedAt          pgtype.Timestamptz
+	AnalysisModelName          pgtype.Text
+	AnalysisPromptVersion      pgtype.Text
+	ReviewID                   pgtype.UUID
+	ReviewAnalysisID           pgtype.UUID
+	ReviewDecision             pgtype.Text
+	ReviewNotes                pgtype.Text
+	ReviewReviewedBy           pgtype.Text
+	ReviewCreatedAt            pgtype.Timestamptz
+	ResolutionID               pgtype.UUID
+	ResolutionRootCause        pgtype.Text
+	ResolutionCorrectiveAction pgtype.Text
+	ResolutionPreventiveAction pgtype.Text
+	ResolutionResolvedBy       pgtype.Text
+	ResolutionCreatedAt        pgtype.Timestamptz
 }
 
 // One statement keeps job status and the optional stored analysis consistent.
+// Only the latest review, chosen with one lookup on analysis_reviews_latest_idx so
+// detail stays fast as history grows. The join itself stays a plain LEFT JOIN: sqlc
+// types LATERAL columns as non-null, which would break unreviewed incidents.
 func (q *Queries) GetIncident(ctx context.Context, id pgtype.UUID) (GetIncidentRow, error) {
 	row := q.db.QueryRow(ctx, getIncident, id)
 	var i GetIncidentRow
@@ -144,6 +183,114 @@ func (q *Queries) GetIncident(ctx context.Context, id pgtype.UUID) (GetIncidentR
 		&i.AnalysisCreatedAt,
 		&i.AnalysisModelName,
 		&i.AnalysisPromptVersion,
+		&i.ReviewID,
+		&i.ReviewAnalysisID,
+		&i.ReviewDecision,
+		&i.ReviewNotes,
+		&i.ReviewReviewedBy,
+		&i.ReviewCreatedAt,
+		&i.ResolutionID,
+		&i.ResolutionRootCause,
+		&i.ResolutionCorrectiveAction,
+		&i.ResolutionPreventiveAction,
+		&i.ResolutionResolvedBy,
+		&i.ResolutionCreatedAt,
+	)
+	return i, err
+}
+
+const getIncidentAnalysisID = `-- name: GetIncidentAnalysisID :one
+SELECT id FROM incident_analyses WHERE incident_id = $1
+`
+
+func (q *Queries) GetIncidentAnalysisID(ctx context.Context, incidentID pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, getIncidentAnalysisID, incidentID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const incidentHasResolution = `-- name: IncidentHasResolution :one
+SELECT EXISTS (SELECT 1 FROM incident_resolutions WHERE incident_id = $1) AS has_resolution
+`
+
+func (q *Queries) IncidentHasResolution(ctx context.Context, incidentID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, incidentHasResolution, incidentID)
+	var has_resolution bool
+	err := row.Scan(&has_resolution)
+	return has_resolution, err
+}
+
+const insertAnalysisReview = `-- name: InsertAnalysisReview :one
+INSERT INTO analysis_reviews (id, analysis_id, incident_id, decision, notes, reviewed_by)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, analysis_id, incident_id, decision, notes, reviewed_by, created_at
+`
+
+type InsertAnalysisReviewParams struct {
+	ID         pgtype.UUID
+	AnalysisID pgtype.UUID
+	IncidentID pgtype.UUID
+	Decision   string
+	Notes      pgtype.Text
+	ReviewedBy string
+}
+
+func (q *Queries) InsertAnalysisReview(ctx context.Context, arg InsertAnalysisReviewParams) (AnalysisReview, error) {
+	row := q.db.QueryRow(ctx, insertAnalysisReview,
+		arg.ID,
+		arg.AnalysisID,
+		arg.IncidentID,
+		arg.Decision,
+		arg.Notes,
+		arg.ReviewedBy,
+	)
+	var i AnalysisReview
+	err := row.Scan(
+		&i.ID,
+		&i.AnalysisID,
+		&i.IncidentID,
+		&i.Decision,
+		&i.Notes,
+		&i.ReviewedBy,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const insertIncidentResolution = `-- name: InsertIncidentResolution :one
+INSERT INTO incident_resolutions (id, incident_id, root_cause, corrective_action, preventive_action, resolved_by)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, incident_id, root_cause, corrective_action, preventive_action, resolved_by, created_at
+`
+
+type InsertIncidentResolutionParams struct {
+	ID               pgtype.UUID
+	IncidentID       pgtype.UUID
+	RootCause        string
+	CorrectiveAction string
+	PreventiveAction pgtype.Text
+	ResolvedBy       string
+}
+
+func (q *Queries) InsertIncidentResolution(ctx context.Context, arg InsertIncidentResolutionParams) (IncidentResolution, error) {
+	row := q.db.QueryRow(ctx, insertIncidentResolution,
+		arg.ID,
+		arg.IncidentID,
+		arg.RootCause,
+		arg.CorrectiveAction,
+		arg.PreventiveAction,
+		arg.ResolvedBy,
+	)
+	var i IncidentResolution
+	err := row.Scan(
+		&i.ID,
+		&i.IncidentID,
+		&i.RootCause,
+		&i.CorrectiveAction,
+		&i.PreventiveAction,
+		&i.ResolvedBy,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -223,4 +370,63 @@ func (q *Queries) ListIncidents(ctx context.Context, arg ListIncidentsParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockIncidentForChange = `-- name: LockIncidentForChange :one
+SELECT id, status FROM incidents WHERE id = $1 FOR UPDATE
+`
+
+type LockIncidentForChangeRow struct {
+	ID     pgtype.UUID
+	Status string
+}
+
+// Serializes review and resolve requests for one incident. It reads only the locked
+// row: after waiting for the lock PostgreSQL re-checks that row but not joined
+// rows, so related rows are read by the separate statements below.
+func (q *Queries) LockIncidentForChange(ctx context.Context, id pgtype.UUID) (LockIncidentForChangeRow, error) {
+	row := q.db.QueryRow(ctx, lockIncidentForChange, id)
+	var i LockIncidentForChangeRow
+	err := row.Scan(&i.ID, &i.Status)
+	return i, err
+}
+
+const lockIncidentJob = `-- name: LockIncidentJob :many
+SELECT id FROM analysis_jobs WHERE incident_id = $1 FOR UPDATE
+`
+
+// Resolve locks the job before the incident, the same order the worker uses.
+func (q *Queries) LockIncidentJob(ctx context.Context, incidentID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, lockIncidentJob, incidentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const markIncidentResolved = `-- name: MarkIncidentResolved :execrows
+UPDATE incidents
+SET status = 'resolved', resolved_at = coalesce(resolved_at, clock_timestamp()),
+    updated_at = clock_timestamp()
+WHERE id = $1
+`
+
+func (q *Queries) MarkIncidentResolved(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, markIncidentResolved, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

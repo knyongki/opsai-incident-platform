@@ -5,13 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
 	"time"
-	"unicode/utf8"
 
 	"github.com/knyongki/opsai-incident-platform/internal/incident"
 )
@@ -20,6 +18,8 @@ type IncidentService interface {
 	Create(context.Context, incident.Input) (incident.Result, error)
 	List(context.Context, incident.ListOptions) (incident.ListResult, error)
 	Get(context.Context, string) (incident.Detail, error)
+	Review(context.Context, string, incident.ReviewInput) (incident.Review, error)
+	Resolve(context.Context, string, incident.ResolutionInput) (incident.Resolution, error)
 }
 
 func incidentRoutes(rt router, svc IncidentService) {
@@ -61,6 +61,7 @@ func incidentRoutes(rt router, svc IncidentService) {
 			return svc.Get(ctx, id)
 		}),
 	})
+	reviewRoutes(rt, svc, serve)
 }
 
 func incidentError(logger *slog.Logger, w http.ResponseWriter, r *http.Request, err error) {
@@ -72,6 +73,8 @@ func incidentError(logger *slog.Logger, w http.ResponseWriter, r *http.Request, 
 		status, code, message = http.StatusNotFound, "NOT_FOUND", "The referenced device was not found."
 	case errors.Is(err, incident.ErrNotFound):
 		status, code, message = http.StatusNotFound, "NOT_FOUND", "The incident was not found."
+	case errors.Is(err, incident.ErrConflict):
+		status, code, message = http.StatusConflict, "CONFLICT", "The request conflicts with the incident's current state."
 	default:
 		logger.Error("incident request failed", "request_id", requestID(r.Context()), "error_code", code)
 	}
@@ -122,32 +125,21 @@ func parseIncidentList(raw string) (incident.ListOptions, error) {
 
 func decodeIncident(w http.ResponseWriter, r *http.Request) (incident.Input, error) {
 	var in incident.Input
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 256*1024))
-	if err != nil || !utf8.Valid(data) {
-		return in, incident.ErrInvalid
-	}
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(data, &fields) != nil || fields == nil {
-		return in, incident.ErrInvalid
+	fields, err := decodeObject(w, r, 256*1024)
+	if err != nil {
+		return in, err
 	}
 	for key, value := range fields {
 		null := bytes.Equal(bytes.TrimSpace(value), []byte("null"))
 		switch key {
-		case "device_id", "title", "description", "severity":
-			var text string
-			if null || json.Unmarshal(value, &text) != nil {
-				return in, incident.ErrInvalid
-			}
-			switch key {
-			case "device_id":
-				in.DeviceID = text
-			case "title":
-				in.Title = text
-			case "description":
-				in.Description = text
-			case "severity":
-				in.Severity = text
-			}
+		case "device_id":
+			err = requiredString(value, &in.DeviceID)
+		case "title":
+			err = requiredString(value, &in.Title)
+		case "description":
+			err = requiredString(value, &in.Description)
+		case "severity":
+			err = requiredString(value, &in.Severity)
 		case "alarm_code":
 			if json.Unmarshal(value, &in.AlarmCode) != nil {
 				return in, incident.ErrInvalid
@@ -169,6 +161,9 @@ func decodeIncident(w http.ResponseWriter, r *http.Request) (incident.Input, err
 			}
 		default:
 			return in, incident.ErrInvalid
+		}
+		if err != nil {
+			return in, err
 		}
 	}
 	return in, incident.Validate(in)
