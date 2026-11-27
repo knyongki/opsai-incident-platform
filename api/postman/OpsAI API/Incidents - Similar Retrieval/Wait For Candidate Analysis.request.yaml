@@ -1,0 +1,31 @@
+$kind: http-request
+description: Repeats itself in the collection runner until the candidate's analysis is stored, at most 300 attempts about 500 ms apart.
+url: '{{base_url}}/api/v1/incidents/{{similar_resolved_id}}'
+method: GET
+scripts:
+  - type: beforeRequest
+    code: |-
+      const id = pm.collectionVariables.get('similar_resolved_id');
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id || '')) throw new Error('Run Create Resolved Candidate successfully first.');
+      pm.variables.set('similar_resolved_id', id);
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      const maxAttempts = 300;
+      const attempt = Number(pm.collectionVariables.get('similar_poll_attempt') || '0') + 1;
+      pm.test('Status is 200', () => pm.response.to.have.status(200));
+      const item = pm.response.code === 200 ? pm.response.json().data : {};
+      if ((item.analysis_status === 'queued' || item.analysis_status === 'running') && attempt < maxAttempts) {
+        pm.collectionVariables.set('similar_poll_attempt', String(attempt));
+        // The runner waits for pending timers, which bounds the poll interval.
+        setTimeout(() => {}, 500);
+        pm.execution.setNextRequest(pm.info.requestName);
+      } else {
+        pm.collectionVariables.unset('similar_poll_attempt');
+        pm.test('Candidate analysis is stored', () => {
+          pm.expect(item.analysis_status).to.eql('completed');
+          pm.expect(item.analysis).to.be.an('object');
+        });
+      }
+    language: text/javascript
+order: 3000

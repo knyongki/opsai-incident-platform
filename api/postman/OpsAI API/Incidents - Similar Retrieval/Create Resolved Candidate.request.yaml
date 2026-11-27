@@ -1,0 +1,35 @@
+$kind: http-request
+description: Creates the incident that is resolved later and should then be retrieved as similar.
+url: '{{base_url}}/api/v1/incidents'
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "device_id": "{{similar_device_id}}",
+      "title": "Demo robot failed to dock at charger",
+      "description": "Synthetic incident that will be resolved for similar-incident retrieval.",
+      "alarm_code": "{{similar_alarm_code}}",
+      "severity": "high",
+      "raw_logs": [
+        "Synthetic docking log"
+      ]
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      pm.collectionVariables.unset('similar_resolved_id');
+      pm.collectionVariables.set('similar_poll_attempt', '0');
+      const id = pm.collectionVariables.get('similar_device_id');
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id || '')) throw new Error('Run Create Similar Device successfully first.');
+      pm.variables.set('similar_device_id', id);
+      pm.variables.set('similar_alarm_code', pm.collectionVariables.get('similar_alarm_code'));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Status is 202', () => pm.response.to.have.status(202));
+      if (pm.response.code === 202) pm.collectionVariables.set('similar_resolved_id', pm.response.json().data.id);
+    language: text/javascript
+order: 2000

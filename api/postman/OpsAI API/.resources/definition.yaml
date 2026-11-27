@@ -1,5 +1,5 @@
 $kind: collection
-description: Local OpsAI tests. Device CRUD uses device_id; Incidents - Manual creates its own persistent device using incident_device_id. Incidents - Worker Result and Incidents - Review and Resolution need a running worker (fake, claude, or openai) and use their own worker_ and review_ variables. Automation runs only System.
+description: Local OpsAI tests. Device CRUD uses device_id; Incidents - Manual creates its own persistent device using incident_device_id. Incidents - Worker Result, Incidents - Review and Resolution, and Incidents - Similar Retrieval need a running worker (fake, claude, or openai) and use their own worker_, review_, and similar_ variables. Automation runs only System.
 variables:
   base_url: http://127.0.0.1:8080
   device_id: ""
@@ -11,3 +11,8 @@ variables:
   review_device_id: ""
   review_incident_id: ""
   review_poll_attempt: ""
+  similar_device_id: ""
+  similar_alarm_code: ""
+  similar_resolved_id: ""
+  similar_new_id: ""
+  similar_poll_attempt: ""

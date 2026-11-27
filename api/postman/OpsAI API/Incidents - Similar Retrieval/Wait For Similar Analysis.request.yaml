@@ -1,0 +1,43 @@
+$kind: http-request
+description: Repeats itself until the new incident's analysis is stored, then checks that the resolved candidate was retrieved first. The fake analyzer must also cite it as evidence; a real analyzer may choose not to.
+url: '{{base_url}}/api/v1/incidents/{{similar_new_id}}'
+method: GET
+scripts:
+  - type: beforeRequest
+    code: |-
+      const id = pm.collectionVariables.get('similar_new_id');
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id || '')) throw new Error('Run Create Similar Incident successfully first.');
+      pm.variables.set('similar_new_id', id);
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      const maxAttempts = 300;
+      const attempt = Number(pm.collectionVariables.get('similar_poll_attempt') || '0') + 1;
+      pm.test('Status is 200', () => pm.response.to.have.status(200));
+      const item = pm.response.code === 200 ? pm.response.json().data : {};
+      if ((item.analysis_status === 'queued' || item.analysis_status === 'running') && attempt < maxAttempts) {
+        pm.collectionVariables.set('similar_poll_attempt', String(attempt));
+        // The runner waits for pending timers, which bounds the poll interval.
+        setTimeout(() => {}, 500);
+        pm.execution.setNextRequest(pm.info.requestName);
+      } else {
+        pm.collectionVariables.unset('similar_poll_attempt');
+        const resolvedID = pm.collectionVariables.get('similar_resolved_id');
+        pm.test('Analysis retrieved the resolved candidate first', () => {
+          pm.expect(item.analysis_status).to.eql('completed');
+          const a = item.analysis;
+          pm.expect(a.similar_incident_ids).to.be.an('array').with.length.within(1, 3);
+          pm.expect(a.similar_incident_ids[0]).to.eql(resolvedID);
+          pm.expect(a.similar_incident_ids).to.not.include(item.id);
+        });
+        pm.test('Evidence cites only the incident or retrieved incidents', () => {
+          const a = item.analysis;
+          const cited = [item.id].concat(a.similar_incident_ids);
+          a.result.evidence.forEach(e => pm.expect(cited).to.include(e.source_id.toLowerCase()));
+          if (a.source === 'fake') {
+            pm.expect(a.result.evidence.map(e => e.source_id.toLowerCase())).to.include(resolvedID);
+          }
+        });
+      }
+    language: text/javascript
+order: 6000

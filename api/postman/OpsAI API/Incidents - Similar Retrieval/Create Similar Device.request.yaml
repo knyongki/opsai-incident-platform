@@ -1,0 +1,31 @@
+$kind: http-request
+description: Creates a dedicated device for the similar-incident flow and picks a unique alarm code for this run. Both persist after the run.
+url: '{{base_url}}/api/v1/devices'
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Demo similar-incident device",
+      "type": "robot"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      pm.collectionVariables.unset('similar_device_id');
+      // A unique alarm code keeps earlier runs from outranking this run's resolved incident.
+      const suffix = Array.from({length: 8}, () => Math.floor(Math.random() * 16).toString(16)).join('').toUpperCase();
+      pm.collectionVariables.set('similar_alarm_code', 'DEMO_SIMILAR_' + suffix);
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Status is 201', () => pm.response.to.have.status(201));
+      pm.test('Save similar-incident device ID', () => {
+        const id = pm.response.json().data.id;
+        pm.expect(id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+        pm.collectionVariables.set('similar_device_id', id);
+      });
+    language: text/javascript
+order: 1000

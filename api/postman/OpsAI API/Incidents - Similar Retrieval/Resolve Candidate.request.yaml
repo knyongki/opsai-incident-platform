@@ -1,0 +1,29 @@
+$kind: http-request
+url: '{{base_url}}/api/v1/incidents/{{similar_resolved_id}}/resolve'
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "root_cause": "Worn charger contacts",
+      "corrective_action": "Replaced the charger contacts and re-ran docking",
+      "preventive_action": "Inspect charger contacts monthly",
+      "resolved_by": "Demo engineer"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      const id = pm.collectionVariables.get('similar_resolved_id');
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id || '')) throw new Error('Run Create Resolved Candidate successfully first.');
+      pm.variables.set('similar_resolved_id', id);
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Status is 201', () => pm.response.to.have.status(201));
+      pm.test('Resolution is recorded for the candidate', () => {
+        pm.expect(pm.response.json().data.incident_id).to.eql(pm.collectionVariables.get('similar_resolved_id'));
+      });
+    language: text/javascript
+order: 4000

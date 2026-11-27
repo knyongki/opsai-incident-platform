@@ -1,0 +1,3 @@
+$kind: collection
+description: Run in order while a worker (fake, claude, or openai) processes the API's database. Creates its own device and an incident with a unique alarm code, waits for its analysis, resolves it, then creates a second incident with the same alarm code and checks that its analysis retrieved the resolved incident first (and, for the fake analyzer, cites it as evidence). Records persist. Excluded from check-local.ps1.
+order: 7000

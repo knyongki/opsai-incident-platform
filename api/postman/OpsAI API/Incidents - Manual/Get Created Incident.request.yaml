@@ -36,9 +36,10 @@ scripts:
         if (item.analysis_status !== 'completed') pm.expect(item.analysis).to.eql(null);
         if (item.analysis !== null) {
           const a = item.analysis;
-          pm.expect(a).to.have.all.keys('id', 'schema_version', 'source', 'model_name', 'prompt_version', 'created_at', 'result');
+          pm.expect(a).to.have.all.keys('id', 'schema_version', 'source', 'model_name', 'prompt_version', 'created_at', 'result', 'similar_incident_ids');
           pm.expect(a.source).to.be.oneOf(['fake', 'claude', 'openai']);
           pm.expect(a.schema_version).to.eql(1);
+          pm.expect(a.similar_incident_ids).to.be.an('array').with.length.at.most(3);
           if (a.source === 'fake') {
             pm.expect(a.model_name).to.eql(null);
             pm.expect(a.prompt_version).to.eql(null);
