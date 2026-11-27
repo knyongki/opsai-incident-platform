@@ -32,7 +32,7 @@ func TestAnalysisProvenanceIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatal("claim failed")
 		}
-		if err := repo.FinishWithResult(ctx, job, analysisFixture(job.IncidentID), claude); err != nil {
+		if err := repo.FinishWithResult(ctx, job, analysisFixture(job.IncidentID), claude, nil); err != nil {
 			t.Fatal("finish with claude provenance failed")
 		}
 		detail := workerResultDetail(t, pool, ctx, ids[0])
@@ -51,7 +51,7 @@ func TestAnalysisProvenanceIntegration(t *testing.T) {
 			t.Fatal("claim failed")
 		}
 		p := analysis.Provenance{Source: analysis.SourceOpenAI, ModelName: "example-model", PromptVersion: "incident-analysis-v1"}
-		if err := repo.FinishWithResult(ctx, job, analysisFixture(job.IncidentID), p); err != nil {
+		if err := repo.FinishWithResult(ctx, job, analysisFixture(job.IncidentID), p, nil); err != nil {
 			t.Fatal("finish with openai provenance failed")
 		}
 		a := workerResultDetail(t, pool, ctx, ids[0]).Analysis
@@ -68,7 +68,7 @@ func TestAnalysisProvenanceIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatal("claim failed")
 		}
-		if err := repo.FinishWithResult(ctx, job, analysisFixture(job.IncidentID), fakeProvenance); err != nil {
+		if err := repo.FinishWithResult(ctx, job, analysisFixture(job.IncidentID), fakeProvenance, nil); err != nil {
 			t.Fatal("finish with fake provenance failed")
 		}
 		a := workerResultDetail(t, pool, ctx, ids[0]).Analysis
@@ -89,7 +89,7 @@ func TestAnalysisProvenanceIntegration(t *testing.T) {
 			if err != nil {
 				t.Fatal("claim failed")
 			}
-			if err := repo.FinishWithResult(ctx, job, analysisFixture(job.IncidentID), bad); !errors.Is(err, analysis.ErrInvalid) {
+			if err := repo.FinishWithResult(ctx, job, analysisFixture(job.IncidentID), bad, nil); !errors.Is(err, analysis.ErrInvalid) {
 				t.Fatal("invalid provenance was not rejected as invalid")
 			}
 			assertNoAnalysis(t, pool, ctx, job.IncidentID)

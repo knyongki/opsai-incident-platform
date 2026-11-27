@@ -69,7 +69,7 @@ func TestIncidentLifecycleIntegration(t *testing.T) {
 		assertIncidentStatus(t, pool, ctx, ids[0], "analyzing")
 		makeAvailable(t, pool, ctx, ids[0])
 		job = claim(t, repo)
-		if err := repo.FinishWithResult(ctx, job, analysisFixture(job.IncidentID), fakeProvenance); err != nil {
+		if err := repo.FinishWithResult(ctx, job, analysisFixture(job.IncidentID), fakeProvenance, nil); err != nil {
 			t.Fatal("finish with result failed")
 		}
 		assertIncidentStatus(t, pool, ctx, ids[0], "analyzed")
@@ -168,7 +168,7 @@ func TestIncidentLifecycleIntegration(t *testing.T) {
 			CorrectiveAction: "Fixed on site", ResolvedBy: "Engineer A"}); err != nil {
 			t.Fatalf("resolve while running failed: %v", err)
 		}
-		if err := repo.FinishWithResult(ctx, job, analysisFixture(job.IncidentID), fakeProvenance); err != nil {
+		if err := repo.FinishWithResult(ctx, job, analysisFixture(job.IncidentID), fakeProvenance, nil); err != nil {
 			t.Fatal("finish after resolution failed")
 		}
 		assertIncidentStatus(t, pool, ctx, ids[0], "resolved")
@@ -246,7 +246,7 @@ func TestIncidentLifecycleIntegration(t *testing.T) {
 		for _, id := range ids {
 			jobExec(t, pool, ctx, "UPDATE incidents SET status='resolved' WHERE id=(SELECT incident_id FROM analysis_jobs WHERE id=$1)", id)
 		}
-		if err := repo.FinishWithResult(ctx, first, analysisFixture(first.IncidentID), fakeProvenance); err != nil {
+		if err := repo.FinishWithResult(ctx, first, analysisFixture(first.IncidentID), fakeProvenance, nil); err != nil {
 			t.Fatal("finish with result failed")
 		}
 		if err := repo.Finish(ctx, second, p.Failure(second.Attempt, "ANALYSIS_PERMANENT", false)); err != nil {
@@ -272,7 +272,7 @@ func TestIncidentLifecycleIntegration(t *testing.T) {
 		assertIncidentStatus(t, pool, ctx, ids[0], "open")
 
 		job := claim(t, repo)
-		if err := faulty.FinishWithResult(ctx, job, analysisFixture(job.IncidentID), fakeProvenance); !errors.Is(err, worker.ErrRepository) {
+		if err := faulty.FinishWithResult(ctx, job, analysisFixture(job.IncidentID), fakeProvenance, nil); !errors.Is(err, worker.ErrRepository) {
 			t.Fatal("completion succeeded without its incident update")
 		}
 		assertNoAnalysis(t, pool, ctx, job.IncidentID)

@@ -150,20 +150,23 @@ func (q *Queries) IncidentIsResolved(ctx context.Context, id pgtype.UUID) (bool,
 }
 
 const insertIncidentAnalysis = `-- name: InsertIncidentAnalysis :exec
-INSERT INTO incident_analyses (id, incident_id, schema_version, source, result, model_name, prompt_version)
+INSERT INTO incident_analyses (id, incident_id, schema_version, source, result, model_name, prompt_version,
+                               similar_incident_ids)
 VALUES ($1::uuid, $2::uuid, $3::integer,
         $4::text, $5::jsonb,
-        $6::text, $7::text)
+        $6::text, $7::text,
+        $8::uuid[])
 `
 
 type InsertIncidentAnalysisParams struct {
-	ID            pgtype.UUID
-	IncidentID    pgtype.UUID
-	SchemaVersion int32
-	Source        string
-	Result        []byte
-	ModelName     pgtype.Text
-	PromptVersion pgtype.Text
+	ID                 pgtype.UUID
+	IncidentID         pgtype.UUID
+	SchemaVersion      int32
+	Source             string
+	Result             []byte
+	ModelName          pgtype.Text
+	PromptVersion      pgtype.Text
+	SimilarIncidentIds []pgtype.UUID
 }
 
 func (q *Queries) InsertIncidentAnalysis(ctx context.Context, arg InsertIncidentAnalysisParams) error {
@@ -175,8 +178,123 @@ func (q *Queries) InsertIncidentAnalysis(ctx context.Context, arg InsertIncident
 		arg.Result,
 		arg.ModelName,
 		arg.PromptVersion,
+		arg.SimilarIncidentIds,
 	)
 	return err
+}
+
+const listSimilarResolvedIncidents = `-- name: ListSimilarResolvedIncidents :many
+WITH target AS (
+    SELECT i.id, NULLIF(i.alarm_code, '') AS alarm_code, d.type AS device_type,
+           tsvector_to_array(to_tsvector('english', i.title || ' ' || i.description)) AS words
+    FROM analysis_jobs j
+    JOIN incidents i ON i.id = j.incident_id
+    JOIN devices d ON d.id = i.device_id
+    WHERE j.id = $1::uuid
+        AND j.claim_token = $2::uuid
+        AND j.status = 'running'
+        AND j.lease_expires_at > clock_timestamp()
+), candidates AS (
+    SELECT s.id
+    FROM target t
+    JOIN incidents s ON s.status = 'resolved' AND s.alarm_code = t.alarm_code
+    WHERE s.id <> t.id
+    UNION
+    -- A scalar subquery, not a join to target, lets the planner push the words into
+    -- the GIN index condition.
+    SELECT s.id
+    FROM incidents s
+    WHERE s.status = 'resolved'
+        AND tsvector_to_array(to_tsvector('english', s.title || ' ' || s.description)) && (SELECT words FROM target)
+        AND s.id <> (SELECT id FROM target)
+), scored AS (
+    SELECT s.id, s.title, s.alarm_code, d.type AS device_type,
+           r.root_cause, r.corrective_action, r.preventive_action, r.created_at AS resolved_at,
+           (s.alarm_code = t.alarm_code) IS TRUE AS same_alarm,
+           d.type = t.device_type AS same_type,
+           cardinality(ARRAY(
+               SELECT unnest(tsvector_to_array(to_tsvector('english', s.title || ' ' || s.description)))
+               INTERSECT SELECT unnest(t.words))) AS shared_words
+    FROM target t
+    JOIN candidates c ON true
+    JOIN incidents s ON s.id = c.id
+    JOIN incident_resolutions r ON r.incident_id = s.id
+    JOIN devices d ON d.id = s.device_id
+), ranked AS (
+    SELECT id, title, alarm_code, device_type, root_cause, corrective_action,
+           preventive_action, resolved_at, same_alarm, same_type, shared_words
+    FROM scored
+    WHERE same_alarm OR shared_words >= $3::int
+    ORDER BY same_alarm DESC, same_type DESC, shared_words DESC, resolved_at DESC, id
+    LIMIT $4::int
+)
+SELECT k.id, k.title, k.alarm_code, k.device_type, k.root_cause, k.corrective_action,
+       k.preventive_action, k.resolved_at
+FROM target t
+LEFT JOIN ranked k ON true
+ORDER BY k.same_alarm DESC, k.same_type DESC, k.shared_words DESC, k.resolved_at DESC, k.id
+`
+
+type ListSimilarResolvedIncidentsParams struct {
+	JobID          pgtype.UUID
+	ClaimToken     pgtype.UUID
+	MinSharedWords int32
+	RowLimit       int32
+}
+
+type ListSimilarResolvedIncidentsRow struct {
+	ID               pgtype.UUID
+	Title            pgtype.Text
+	AlarmCode        pgtype.Text
+	DeviceType       pgtype.Text
+	RootCause        pgtype.Text
+	CorrectiveAction pgtype.Text
+	PreventiveAction pgtype.Text
+	ResolvedAt       pgtype.Timestamptz
+}
+
+// Analysis context for a claimed job: resolved incidents with an engineer-recorded
+// resolution that share the alarm code, or at least min_shared_words title and
+// description words (English lexemes). Ranking: same alarm code, same device type,
+// more shared words, newest resolution.
+// The claim check is part of this statement: no rows means the claim was lost, and
+// an owned job without matches returns one marker row whose similar columns are null.
+// Each candidate branch matches one partial index (incidents_resolved_alarm_idx,
+// incidents_resolved_search_idx); an OR across both would scan every incident. The
+// word expression must match incidents_resolved_search_idx exactly. Lexeme arrays
+// are compared directly, so no incident text is ever parsed as a query.
+func (q *Queries) ListSimilarResolvedIncidents(ctx context.Context, arg ListSimilarResolvedIncidentsParams) ([]ListSimilarResolvedIncidentsRow, error) {
+	rows, err := q.db.Query(ctx, listSimilarResolvedIncidents,
+		arg.JobID,
+		arg.ClaimToken,
+		arg.MinSharedWords,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSimilarResolvedIncidentsRow
+	for rows.Next() {
+		var i ListSimilarResolvedIncidentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.AlarmCode,
+			&i.DeviceType,
+			&i.RootCause,
+			&i.CorrectiveAction,
+			&i.PreventiveAction,
+			&i.ResolvedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockAnalysisJob = `-- name: LockAnalysisJob :one

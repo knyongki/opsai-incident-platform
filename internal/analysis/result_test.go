@@ -217,6 +217,72 @@ func TestValidateBoundaries(t *testing.T) {
 	}
 }
 
+const relatedID = "cac4a3b9-d98f-46cc-a72d-72daba2b2715"
+const otherRelatedID = "dac4a3b9-d98f-46cc-a72d-72daba2b2715"
+
+func TestRelatedEvidence(t *testing.T) {
+	r := fixture()
+	r.Evidence = append(r.Evidence, Evidence{SourceID: strings.ToUpper(relatedID), Claim: "A similar resolved incident"})
+	if err := Validate(r, incidentID, relatedID, otherRelatedID); err != nil {
+		t.Fatalf("rejected evidence citing a retrieved incident: %v", err)
+	}
+	if _, err := Decode(encode(t, r), incidentID, relatedID); err != nil {
+		t.Fatalf("decode rejected evidence citing a retrieved incident: %v", err)
+	}
+	if Validate(r, incidentID) != ErrInvalid {
+		t.Fatal("accepted a related citation when nothing was retrieved")
+	}
+	if Validate(r, incidentID, otherRelatedID) != ErrInvalid {
+		t.Fatal("accepted a citation of an incident that was not retrieved")
+	}
+	reject(t, encode(t, r))
+	if Validate(fixture(), incidentID, relatedID) != nil {
+		t.Fatal("retrieved incidents must not be required in evidence")
+	}
+}
+
+func TestRelatedIDs(t *testing.T) {
+	cases := map[string][]string{
+		"bad UUID":     {"bad"},
+		"self":         {incidentID},
+		"self upper":   {strings.ToUpper(incidentID)},
+		"duplicate":    {relatedID, strings.ToUpper(relatedID)},
+		"over the max": {relatedID, otherRelatedID, "eac4a3b9-d98f-46cc-a72d-72daba2b2715", "fac4a3b9-d98f-46cc-a72d-72daba2b2715"},
+	}
+	for name, related := range cases {
+		t.Run(name, func(t *testing.T) {
+			if Validate(fixture(), incidentID, related...) != ErrInvalid {
+				t.Fatal("accepted invalid related IDs")
+			}
+		})
+	}
+	if MaxSimilarIncidents != 3 {
+		t.Fatalf("MaxSimilarIncidents = %d, want 3", MaxSimilarIncidents)
+	}
+}
+
+// ValidateRelated checks only the retrieved-ID list, so a repository can tell its
+// own bad data apart from an analyzer's bad citations.
+func TestValidateRelated(t *testing.T) {
+	if err := ValidateRelated(incidentID, []string{relatedID, otherRelatedID}); err != nil {
+		t.Fatalf("valid related IDs rejected: %v", err)
+	}
+	if err := ValidateRelated(incidentID, nil); err != nil {
+		t.Fatalf("an empty list must be valid: %v", err)
+	}
+	for name, related := range map[string][]string{
+		"bad UUID": {"bad"}, "self": {incidentID}, "duplicate": {relatedID, strings.ToUpper(relatedID)},
+		"over the max": {relatedID, otherRelatedID, "eac4a3b9-d98f-46cc-a72d-72daba2b2715", "fac4a3b9-d98f-46cc-a72d-72daba2b2715"},
+	} {
+		if ValidateRelated(incidentID, related) != ErrInvalid {
+			t.Errorf("%s: accepted invalid related IDs", name)
+		}
+	}
+	if ValidateRelated("bad", nil) != ErrInvalid {
+		t.Error("accepted an invalid incident ID")
+	}
+}
+
 func TestSizeAndDepth(t *testing.T) {
 	data := encode(t, fixture())
 	data = append(data, bytes.Repeat([]byte(" "), MaxJSONBytes-len(data))...)

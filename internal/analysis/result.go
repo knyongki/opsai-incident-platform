@@ -12,6 +12,10 @@ import (
 const SchemaVersion = 1
 const MaxJSONBytes = 64 * 1024
 
+// MaxSimilarIncidents bounds how many resolved incidents one analysis may receive
+// as context and therefore cite as evidence.
+const MaxSimilarIncidents = 3
+
 var ErrInvalid = errors.New("invalid analysis result")
 
 type Result struct {
@@ -37,9 +41,11 @@ type Evidence struct {
 }
 
 // Validate must be called again at persistence boundaries because Result is mutable.
-// Valid structure and incident references do not establish factual correctness.
-func Validate(r Result, incidentID string) error {
-	if !validID(incidentID) || !validText(r.Summary, 2000) || !validText(r.PrimarySuspectedCause, 1000) ||
+// Evidence may cite the incident itself or one of the related (retrieved similar)
+// incidents. Valid structure and references do not establish factual correctness.
+func Validate(r Result, incidentID string, related ...string) error {
+	citable, ok := citableIDs(incidentID, related)
+	if !ok || !validText(r.Summary, 2000) || !validText(r.PrimarySuspectedCause, 1000) ||
 		!validStrings(r.ContributingFactors, 0) || !validStrings(r.ObservedConditions, 1) || !validStrings(r.SafetyNotes, 1) ||
 		r.RecommendedActions == nil || len(r.RecommendedActions) > 10 ||
 		r.Evidence == nil || len(r.Evidence) < 1 || len(r.Evidence) > 10 ||
@@ -52,7 +58,7 @@ func Validate(r Result, incidentID string) error {
 		}
 	}
 	for _, evidence := range r.Evidence {
-		if !validID(evidence.SourceID) || !strings.EqualFold(evidence.SourceID, incidentID) || !validText(evidence.Claim, 1000) {
+		if !validID(evidence.SourceID) || !citable[strings.ToLower(evidence.SourceID)] || !validText(evidence.Claim, 1000) {
 			return ErrInvalid
 		}
 	}
@@ -61,6 +67,33 @@ func Validate(r Result, incidentID string) error {
 		return ErrInvalid
 	}
 	return nil
+}
+
+// ValidateRelated checks only the list of related (retrieved similar) incident IDs.
+// That list comes from the repository, not the analyzer, so callers use this to
+// report a bad list as their own failure rather than as invalid analyzer output.
+func ValidateRelated(incidentID string, related []string) error {
+	if _, ok := citableIDs(incidentID, related); !ok {
+		return ErrInvalid
+	}
+	return nil
+}
+
+// citableIDs requires distinct valid IDs, at most MaxSimilarIncidents related ones,
+// none of them the incident itself.
+func citableIDs(incidentID string, related []string) (map[string]bool, bool) {
+	if !validID(incidentID) || len(related) > MaxSimilarIncidents {
+		return nil, false
+	}
+	citable := map[string]bool{strings.ToLower(incidentID): true}
+	for _, id := range related {
+		key := strings.ToLower(id)
+		if !validID(id) || citable[key] {
+			return nil, false
+		}
+		citable[key] = true
+	}
+	return citable, true
 }
 
 func validText(value string, max int) bool {

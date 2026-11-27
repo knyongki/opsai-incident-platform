@@ -23,6 +23,7 @@ type repoStub struct {
 	outcome                                             Outcome
 	result                                              analysis.Result
 	provenance                                          analysis.Provenance
+	related                                             []string
 }
 
 func (r *repoStub) Claim(ctx context.Context) (Job, error) { r.claims++; return r.job, r.claimErr }
@@ -47,10 +48,11 @@ func (r *repoStub) Release(_ context.Context, _ Job, code string) error {
 	r.releaseCode = code
 	return nil
 }
-func (r *repoStub) FinishWithResult(_ context.Context, _ Job, result analysis.Result, p analysis.Provenance) error {
+func (r *repoStub) FinishWithResult(_ context.Context, _ Job, result analysis.Result, p analysis.Provenance, related []string) error {
 	r.resultFinishes++
 	r.result = result
 	r.provenance = p
+	r.related = related
 	r.outcome = Outcome{Status: "completed"}
 	return r.resultErr
 }
@@ -242,6 +244,84 @@ func TestStepPassesClaimedIncidentInput(t *testing.T) {
 	}), DefaultPolicy(), slog.Default())
 	if err != nil || w.Step(context.Background()) != nil {
 		t.Fatal("worker failed to process loaded input")
+	}
+}
+
+const similarID = "cac4a3b9-d98f-46cc-a72d-72daba2b2715"
+
+func citingOutput(ids ...string) []byte {
+	var r analysis.Result
+	_ = json.Unmarshal(validOutput(testIncidentID), &r)
+	for _, id := range ids {
+		r.Evidence = append(r.Evidence, analysis.Evidence{SourceID: id, Claim: "A similar resolved incident"})
+	}
+	data, _ := json.Marshal(r)
+	return data
+}
+
+func TestStepValidatesEvidenceAgainstRetrievedIncidents(t *testing.T) {
+	similar := []SimilarIncident{{ID: similarID, Title: "Docking failed", DeviceType: "robot",
+		RootCause: "Worn contacts", CorrectiveAction: "Replaced contacts", ResolvedAt: time.Now()}}
+	for _, tc := range []struct {
+		name         string
+		similar      []SimilarIncident
+		status, code string
+		related      []string
+	}{
+		{"cites a retrieved incident", similar, "completed", "", []string{similarID}},
+		{"cites an incident that was not retrieved", nil, "failed", "ANALYSIS_INVALID_OUTPUT", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &repoStub{job: testJob(1), input: AnalysisInput{IncidentID: testIncidentID, Attempt: 1, Similar: tc.similar}}
+			w, _ := New(r, analyzerFunc(func(_ context.Context, in AnalysisInput) ([]byte, error) {
+				if len(in.Similar) != len(tc.similar) {
+					t.Fatal("worker did not forward the similar incidents")
+				}
+				return citingOutput(similarID), nil
+			}), DefaultPolicy(), slog.Default())
+			if err := w.Step(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if r.outcome.Status != tc.status || r.outcome.Code != tc.code {
+				t.Fatalf("unexpected outcome: %+v", r.outcome)
+			}
+			if tc.status == "completed" && (len(r.related) != 1 || r.related[0] != similarID) {
+				t.Fatalf("retrieved IDs not passed to persistence: %v", r.related)
+			}
+		})
+	}
+}
+
+func TestSimilarIDs(t *testing.T) {
+	in := AnalysisInput{Similar: []SimilarIncident{{ID: similarID}, {ID: testIncidentID}}}
+	if got := in.SimilarIDs(); len(got) != 2 || got[0] != similarID || got[1] != testIncidentID {
+		t.Fatalf("SimilarIDs() = %v", got)
+	}
+	if got := (AnalysisInput{}).SimilarIDs(); got == nil || len(got) != 0 {
+		t.Fatalf("no similar incidents must give an empty, non-nil list: %v", got)
+	}
+}
+
+func TestFakeCitesFirstSimilarIncident(t *testing.T) {
+	in := AnalysisInput{IncidentID: testIncidentID, Attempt: 1,
+		Similar: []SimilarIncident{{ID: similarID}, {ID: "dac4a3b9-d98f-46cc-a72d-72daba2b2715"}}}
+	out, err := (FakeAnalyzer{Outcome: "success"}).Analyze(context.Background(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := analysis.Decode(out.JSON, testIncidentID, in.SimilarIDs()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Evidence) != 2 || result.Evidence[0].SourceID != testIncidentID || result.Evidence[1].SourceID != similarID {
+		t.Fatalf("fake evidence = %+v", result.Evidence)
+	}
+	out, err = (FakeAnalyzer{Outcome: "success"}).Analyze(context.Background(), AnalysisInput{IncidentID: testIncidentID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result, err = analysis.Decode(out.JSON, testIncidentID); err != nil || len(result.Evidence) != 1 {
+		t.Fatalf("fake without similar incidents: %v %+v", err, result.Evidence)
 	}
 }
 

@@ -42,6 +42,12 @@ func (f FakeAnalyzer) analyze(ctx context.Context, input AnalysisInput) ([]byte,
 		if f.Outcome == "transient-once" && input.Attempt == 1 {
 			return nil, ErrTransient
 		}
+		evidence := []analysis.Evidence{{SourceID: input.IncidentID, Claim: "References only the incident record supplied to the fake analyzer."}}
+		// Citing the best match lets the free path demonstrate retrieval end to end.
+		if len(input.Similar) > 0 {
+			evidence = append(evidence, analysis.Evidence{SourceID: input.Similar[0].ID,
+				Claim: "A similar resolved incident was supplied to the fake analyzer; it was not compared."})
+		}
 		return json.Marshal(analysis.Result{
 			Summary:               "Synthetic analysis completed; no diagnosis was performed.",
 			PrimarySuspectedCause: "No suspected cause was determined by the fake analyzer.",
@@ -50,7 +56,7 @@ func (f FakeAnalyzer) analyze(ctx context.Context, input AnalysisInput) ([]byte,
 			RecommendedActions:    []analysis.Action{},
 			SafetyNotes:           []string{"Synthetic test output only; do not use for equipment operation."},
 			Confidence:            0,
-			Evidence:              []analysis.Evidence{{SourceID: input.IncidentID, Claim: "References only the incident record supplied to the fake analyzer."}},
+			Evidence:              evidence,
 		})
 	case "invalid-output":
 		return []byte(`{"summary":`), nil

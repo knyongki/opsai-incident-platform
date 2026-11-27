@@ -148,13 +148,17 @@ func incidentAnalysis(row dbgen.GetIncidentRow, analysisStatus string) (*inciden
 	if provenance.Validate() != nil {
 		return nil, incident.ErrRepository
 	}
-	result, err := analysis.Decode(row.AnalysisResult, uuidString(row.ID))
+	similar := make([]string, 0, len(row.AnalysisSimilarIncidentIds))
+	for _, id := range row.AnalysisSimilarIncidentIds {
+		similar = append(similar, uuidString(id))
+	}
+	result, err := analysis.Decode(row.AnalysisResult, uuidString(row.ID), similar...)
 	if err != nil {
 		return nil, incident.ErrRepository
 	}
 	a := &incident.Analysis{
 		ID: uuidString(row.AnalysisID), SchemaVersion: analysis.SchemaVersion, Source: provenance.Source,
-		CreatedAt: row.AnalysisCreatedAt.Time.UTC(), Result: result,
+		CreatedAt: row.AnalysisCreatedAt.Time.UTC(), SimilarIncidentIDs: similar, Result: result,
 	}
 	if row.AnalysisModelName.Valid {
 		a.ModelName = &provenance.ModelName

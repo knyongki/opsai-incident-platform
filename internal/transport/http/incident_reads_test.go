@@ -154,7 +154,7 @@ func TestIncidentDetailHTTPStoredAnalysis(t *testing.T) {
 	created := time.Date(2026, 11, 14, 7, 30, 0, 0, time.UTC)
 	s := &incidentReadStub{detail: incident.Detail{
 		Summary: incident.Summary{ID: id, AnalysisStatus: "completed"}, RawLogs: []string{},
-		Analysis: &incident.Analysis{ID: analysisID, SchemaVersion: 1, Source: "fake", CreatedAt: created, Result: analysis.Result{
+		Analysis: &incident.Analysis{ID: analysisID, SchemaVersion: 1, Source: "fake", CreatedAt: created, SimilarIncidentIDs: []string{}, Result: analysis.Result{
 			Summary: "Synthetic summary", PrimarySuspectedCause: "No diagnosis was performed",
 			ContributingFactors: []string{}, ObservedConditions: []string{"Synthetic input"},
 			RecommendedActions: []analysis.Action{}, SafetyNotes: []string{"Test output only"},
@@ -180,9 +180,10 @@ func TestIncidentDetailHTTPStoredAnalysis(t *testing.T) {
 			Analysis map[string]json.RawMessage `json:"analysis"`
 		} `json:"data"`
 	}
-	if err := json.Unmarshal(w.Body.Bytes(), &raw); err != nil || len(raw.Data.Analysis) != 7 ||
-		string(raw.Data.Analysis["model_name"]) != "null" || string(raw.Data.Analysis["prompt_version"]) != "null" {
-		t.Fatalf("fake analysis must expose null model_name and prompt_version: %s", w.Body.String())
+	if err := json.Unmarshal(w.Body.Bytes(), &raw); err != nil || len(raw.Data.Analysis) != 8 ||
+		string(raw.Data.Analysis["model_name"]) != "null" || string(raw.Data.Analysis["prompt_version"]) != "null" ||
+		string(raw.Data.Analysis["similar_incident_ids"]) != "[]" {
+		t.Fatalf("fake analysis must expose null model_name and prompt_version and empty similar_incident_ids: %s", w.Body.String())
 	}
 	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &envelope) != nil || envelope.Data.Analysis == nil {
 		t.Fatalf("stored analysis not served: %d %s", w.Code, w.Body.String())
@@ -262,5 +263,31 @@ func TestIncidentDetailHTTPClaudeProvenance(t *testing.T) {
 	a := body.Data.Analysis
 	if a.Source != "claude" || a.ModelName == nil || *a.ModelName != model || a.PromptVersion == nil || *a.PromptVersion != prompt {
 		t.Fatalf("claude provenance missing: %+v", a)
+	}
+}
+
+func TestIncidentDetailHTTPSimilarIncidentIDs(t *testing.T) {
+	id := "12345678-1234-4234-8234-123456789abc"
+	similar := "22222222-2222-4222-8222-222222222222"
+	s := &incidentReadStub{detail: incident.Detail{
+		Summary: incident.Summary{ID: id, AnalysisStatus: "completed", Status: "analyzed"}, RawLogs: []string{},
+		Analysis: &incident.Analysis{ID: "87654321-4321-4321-8321-cba987654321", SchemaVersion: 1, Source: "fake",
+			CreatedAt: time.Date(2026, 11, 27, 1, 0, 0, 0, time.UTC), SimilarIncidentIDs: []string{similar},
+			Result: analysis.Result{Summary: "s", PrimarySuspectedCause: "c", ContributingFactors: []string{},
+				ObservedConditions: []string{"o"}, RecommendedActions: []analysis.Action{}, SafetyNotes: []string{"n"},
+				Evidence: []analysis.Evidence{{SourceID: id, Claim: "x"}, {SourceID: similar, Claim: "y"}}}},
+	}}
+	w := httptest.NewRecorder()
+	readHandler(s).ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/incidents/"+id, nil))
+	var body struct {
+		Data struct {
+			Analysis map[string]json.RawMessage `json:"analysis"`
+		} `json:"data"`
+	}
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &body) != nil {
+		t.Fatalf("analysis not served: %d %s", w.Code, w.Body.String())
+	}
+	if got := string(body.Data.Analysis["similar_incident_ids"]); got != `["`+similar+`"]` {
+		t.Fatalf("similar_incident_ids = %s", got)
 	}
 }

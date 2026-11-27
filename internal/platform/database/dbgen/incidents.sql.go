@@ -102,6 +102,7 @@ SELECT i.id, i.device_id, i.title, i.description, i.alarm_code, i.severity, i.st
        a.source AS analysis_source, a.result AS analysis_result,
        a.created_at AS analysis_created_at,
        a.model_name AS analysis_model_name, a.prompt_version AS analysis_prompt_version,
+       a.similar_incident_ids AS analysis_similar_incident_ids,
        r.id AS review_id, r.analysis_id AS review_analysis_id, r.decision AS review_decision,
        r.notes AS review_notes, r.reviewed_by AS review_reviewed_by, r.created_at AS review_created_at,
        s.id AS resolution_id, s.root_cause AS resolution_root_cause,
@@ -141,6 +142,7 @@ type GetIncidentRow struct {
 	AnalysisCreatedAt          pgtype.Timestamptz
 	AnalysisModelName          pgtype.Text
 	AnalysisPromptVersion      pgtype.Text
+	AnalysisSimilarIncidentIds []pgtype.UUID
 	ReviewID                   pgtype.UUID
 	ReviewAnalysisID           pgtype.UUID
 	ReviewDecision             pgtype.Text
@@ -183,6 +185,7 @@ func (q *Queries) GetIncident(ctx context.Context, id pgtype.UUID) (GetIncidentR
 		&i.AnalysisCreatedAt,
 		&i.AnalysisModelName,
 		&i.AnalysisPromptVersion,
+		&i.AnalysisSimilarIncidentIds,
 		&i.ReviewID,
 		&i.ReviewAnalysisID,
 		&i.ReviewDecision,

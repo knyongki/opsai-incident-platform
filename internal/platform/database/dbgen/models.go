@@ -59,14 +59,15 @@ type Incident struct {
 }
 
 type IncidentAnalysis struct {
-	ID            pgtype.UUID
-	IncidentID    pgtype.UUID
-	SchemaVersion int32
-	Source        string
-	Result        []byte
-	CreatedAt     pgtype.Timestamptz
-	ModelName     pgtype.Text
-	PromptVersion pgtype.Text
+	ID                 pgtype.UUID
+	IncidentID         pgtype.UUID
+	SchemaVersion      int32
+	Source             string
+	Result             []byte
+	CreatedAt          pgtype.Timestamptz
+	ModelName          pgtype.Text
+	PromptVersion      pgtype.Text
+	SimilarIncidentIds []pgtype.UUID
 }
 
 type IncidentResolution struct {

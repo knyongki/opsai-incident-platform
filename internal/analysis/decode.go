@@ -10,7 +10,8 @@ import (
 )
 
 // Decode accepts exactly one version-1 result and never returns input in errors.
-func Decode(data []byte, incidentID string) (Result, error) {
+// related lists the similar incidents the evidence may also cite (see Validate).
+func Decode(data []byte, incidentID string, related ...string) (Result, error) {
 	var result Result
 	if len(data) > MaxJSONBytes || !utf8.Valid(data) || !validEscapes(data) {
 		return result, ErrInvalid
@@ -30,7 +31,7 @@ func Decode(data []byte, incidentID string) (Result, error) {
 	if err := json.Unmarshal(data, &result); err != nil {
 		return Result{}, ErrInvalid
 	}
-	if err := Validate(result, incidentID); err != nil {
+	if err := Validate(result, incidentID, related...); err != nil {
 		return Result{}, ErrInvalid
 	}
 	return result, nil

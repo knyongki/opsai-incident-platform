@@ -371,6 +371,10 @@ func TestWorkerAnalysisIntegration(t *testing.T) {
 	})
 	t.Run("valid fake output persists atomically", func(t *testing.T) {
 		ids := jobFixtures(t, pool, ctx, 1)
+		// Unique words keep resolved incidents left in the shared test database from
+		// matching, so the fake's evidence is exactly the incident itself.
+		unique := "zq" + strings.ReplaceAll(integrationID(t), "-", "")[:10]
+		jobExec(t, pool, ctx, "UPDATE incidents SET title=$2, description=$2 WHERE id=(SELECT incident_id FROM analysis_jobs WHERE id=$1)", ids[0], unique)
 		jobExec(t, pool, ctx, "UPDATE analysis_jobs SET available_at='2020-01-01' WHERE id=$1", ids[0])
 		w, err := worker.New(repo, worker.FakeAnalyzer{Outcome: "success"}, p, slog.Default())
 		if err != nil || w.Step(ctx) != nil {
@@ -389,7 +393,8 @@ func TestWorkerAnalysisIntegration(t *testing.T) {
 		detail := workerResultDetail(t, pool, ctx, ids[0])
 		a := detail.Analysis
 		if detail.AnalysisStatus != "completed" || a == nil || a.Source != "fake" || a.SchemaVersion != 1 || a.CreatedAt.IsZero() ||
-			a.Result.Confidence != 0 || len(a.Result.Evidence) != 1 || a.Result.Evidence[0].SourceID != detail.ID {
+			a.Result.Confidence != 0 || len(a.Result.Evidence) != 1 || a.Result.Evidence[0].SourceID != detail.ID ||
+			a.SimilarIncidentIDs == nil || len(a.SimilarIncidentIDs) != 0 {
 			t.Fatal("worker-stored result did not round-trip through incident detail")
 		}
 	})

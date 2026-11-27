@@ -13,6 +13,11 @@ import (
 	"github.com/knyongki/opsai-incident-platform/internal/worker"
 )
 
+// minSharedWords is how many title/description words (English lexemes) a resolved
+// incident without the same alarm code must share to count as similar. One shared
+// word such as "failure" matches nearly everything.
+const minSharedWords = 2
+
 type JobRepository struct {
 	db     transactionBeginner
 	policy worker.Policy
@@ -113,6 +118,34 @@ func (r *JobRepository) LoadAnalysisInput(ctx context.Context, job worker.Job) (
 		value := row.OccurredAt.Time
 		input.OccurredAt = &value
 	}
+	// The retrieval statement re-checks the claim, so a claim lost after the read
+	// above still stops the job before any resolution reaches a billed prompt.
+	similar, err := dbgen.New(r.db).ListSimilarResolvedIncidents(ctx, dbgen.ListSimilarResolvedIncidentsParams{
+		JobID: id, ClaimToken: token, MinSharedWords: minSharedWords, RowLimit: analysis.MaxSimilarIncidents,
+	})
+	if err != nil {
+		return worker.AnalysisInput{}, worker.ErrRepository
+	}
+	if len(similar) == 0 {
+		return worker.AnalysisInput{}, worker.ErrOwnership
+	}
+	input.Similar = make([]worker.SimilarIncident, 0, len(similar))
+	for _, s := range similar {
+		if !s.ID.Valid {
+			continue // the marker row of an owned job without matches
+		}
+		item := worker.SimilarIncident{ID: uuidString(s.ID), Title: s.Title.String, DeviceType: s.DeviceType.String,
+			RootCause: s.RootCause.String, CorrectiveAction: s.CorrectiveAction.String, ResolvedAt: s.ResolvedAt.Time.UTC()}
+		if s.AlarmCode.Valid {
+			value := s.AlarmCode.String
+			item.AlarmCode = &value
+		}
+		if s.PreventiveAction.Valid {
+			value := s.PreventiveAction.String
+			item.PreventiveAction = &value
+		}
+		input.Similar = append(input.Similar, item)
+	}
 	return input, nil
 }
 
@@ -199,9 +232,9 @@ func (r *JobRepository) Release(ctx context.Context, job worker.Job, code string
 	})
 }
 
-// FinishWithResult stores a validated analysis with its provenance and completes
-// its owned job atomically.
-func (r *JobRepository) FinishWithResult(ctx context.Context, job worker.Job, result analysis.Result, p analysis.Provenance) error {
+// FinishWithResult stores a validated analysis with its provenance and the similar
+// incidents it received, and completes its owned job atomically.
+func (r *JobRepository) FinishWithResult(ctx context.Context, job worker.Job, result analysis.Result, p analysis.Provenance, similarIDs []string) error {
 	if err := p.Validate(); err != nil {
 		return analysis.ErrInvalid
 	}
@@ -231,7 +264,20 @@ func (r *JobRepository) FinishWithResult(ctx context.Context, job worker.Job, re
 			return worker.ErrOwnership
 		}
 		incidentID := uuidString(row.IncidentID)
-		if err := analysis.Validate(result, incidentID); err != nil {
+		// The retrieved-ID list comes from LoadAnalysisInput, not the analyzer, so a
+		// bad list is a repository failure, checked only once ownership is confirmed.
+		if analysis.ValidateRelated(incidentID, similarIDs) != nil {
+			return worker.ErrRepository
+		}
+		similar := make([]pgtype.UUID, 0, len(similarIDs))
+		for _, sid := range similarIDs {
+			key, err := uuid(sid)
+			if err != nil {
+				return worker.ErrRepository
+			}
+			similar = append(similar, key)
+		}
+		if err := analysis.Validate(result, incidentID, similarIDs...); err != nil {
 			return analysis.ErrInvalid
 		}
 		encoded, err := json.Marshal(result)
@@ -241,8 +287,9 @@ func (r *JobRepository) FinishWithResult(ctx context.Context, job worker.Job, re
 		if err := q.InsertIncidentAnalysis(ctx, dbgen.InsertIncidentAnalysisParams{
 			ID: analysisID, IncidentID: row.IncidentID, SchemaVersion: analysis.SchemaVersion,
 			Source: p.Source, Result: encoded,
-			ModelName:     pgtype.Text{String: p.ModelName, Valid: p.ModelName != ""},
-			PromptVersion: pgtype.Text{String: p.PromptVersion, Valid: p.PromptVersion != ""},
+			ModelName:          pgtype.Text{String: p.ModelName, Valid: p.ModelName != ""},
+			PromptVersion:      pgtype.Text{String: p.PromptVersion, Valid: p.PromptVersion != ""},
+			SimilarIncidentIds: similar,
 		}); err != nil {
 			return worker.ErrRepository
 		}

@@ -129,6 +129,37 @@ func TestIncidentAnalysisConversion(t *testing.T) {
 	}
 }
 
+func TestIncidentAnalysisSimilarIncidents(t *testing.T) {
+	const incidentID = "12345678-1234-4234-8234-123456789abc"
+	const similarID = "22222222-2222-4222-8222-222222222222"
+	id, _ := uuid(incidentID)
+	aid, _ := uuid("87654321-4321-4321-8321-cba987654321")
+	sid, _ := uuid(similarID)
+	var result analysis.Result
+	if err := json.Unmarshal(storedAnalysisJSON(t, incidentID), &result); err != nil {
+		t.Fatal(err)
+	}
+	result.Evidence = append(result.Evidence, analysis.Evidence{SourceID: similarID, Claim: "A similar resolved incident"})
+	citing, _ := json.Marshal(result)
+	row := dbgen.GetIncidentRow{ID: id, AnalysisID: aid,
+		AnalysisSchemaVersion: pgtype.Int4{Int32: 1, Valid: true}, AnalysisSource: pgtype.Text{String: "fake", Valid: true},
+		AnalysisResult: citing, AnalysisCreatedAt: pgtype.Timestamptz{Time: time.Now(), Valid: true},
+		AnalysisSimilarIncidentIds: []pgtype.UUID{sid}}
+	got, err := incidentAnalysis(row, "completed")
+	if err != nil || got == nil || len(got.SimilarIncidentIDs) != 1 || got.SimilarIncidentIDs[0] != similarID {
+		t.Fatalf("stored similar incidents: %+v %v", got, err)
+	}
+	row.AnalysisSimilarIncidentIds = nil
+	if got, err := incidentAnalysis(row, "completed"); got != nil || !errors.Is(err, incident.ErrRepository) {
+		t.Fatalf("evidence outside the stored similar incidents accepted: %+v %v", got, err)
+	}
+	row.AnalysisResult = storedAnalysisJSON(t, incidentID)
+	got, err = incidentAnalysis(row, "completed")
+	if err != nil || got == nil || got.SimilarIncidentIDs == nil || len(got.SimilarIncidentIDs) != 0 {
+		t.Fatalf("older analyses must report an empty list: %+v %v", got, err)
+	}
+}
+
 func TestIncidentReviewAndResolutionConversion(t *testing.T) {
 	analysisID, _ := uuid("87654321-4321-4321-8321-cba987654321")
 	reviewID, _ := uuid("11111111-1111-4111-8111-111111111111")

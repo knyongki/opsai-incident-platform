@@ -43,6 +43,30 @@ type AnalysisInput struct {
 	DeviceName     string
 	DeviceType     string
 	DeviceLocation *string
+	// Similar holds resolved incidents with an engineer-recorded resolution that
+	// resemble this one, best match first; analysis evidence may cite them.
+	Similar []SimilarIncident
+}
+
+// SimilarIncident is a past resolved incident and its verified resolution.
+type SimilarIncident struct {
+	ID               string
+	Title            string
+	AlarmCode        *string
+	DeviceType       string
+	RootCause        string
+	CorrectiveAction string
+	PreventiveAction *string
+	ResolvedAt       time.Time
+}
+
+// SimilarIDs lists the retrieved incident IDs in order; never nil.
+func (in AnalysisInput) SimilarIDs() []string {
+	ids := make([]string, 0, len(in.Similar))
+	for _, s := range in.Similar {
+		ids = append(ids, s.ID)
+	}
+	return ids
 }
 
 // Output is an analyzer's raw JSON result plus trusted metadata stored with it.
@@ -64,7 +88,9 @@ type Repository interface {
 	// Release returns an owned job to the queue and gives its attempt back, for
 	// failures caused by worker configuration rather than by the job.
 	Release(ctx context.Context, job Job, code string) error
-	FinishWithResult(context.Context, Job, analysis.Result, analysis.Provenance) error
+	// FinishWithResult stores the result with the similar incidents it was given,
+	// so stored evidence can be checked against the same set on every read.
+	FinishWithResult(ctx context.Context, job Job, result analysis.Result, p analysis.Provenance, similarIDs []string) error
 	Recover(context.Context) error
 }
 type Analyzer interface {
@@ -243,10 +269,11 @@ func (w *Worker) Step(ctx context.Context) error {
 	}
 	var result *analysis.Result
 	var outcome Outcome
+	similarIDs := input.SimilarIDs()
 	if analysisErr != nil {
 		outcome = w.policy.Result(job.Attempt, analysisErr)
 	} else {
-		validated, err := analysis.Decode(output.JSON, input.IncidentID)
+		validated, err := analysis.Decode(output.JSON, input.IncidentID, similarIDs...)
 		if err != nil {
 			outcome = Outcome{Status: "failed", Code: "ANALYSIS_INVALID_OUTPUT"}
 		} else {
@@ -260,7 +287,7 @@ func (w *Worker) Step(ctx context.Context) error {
 	dbctx, cancel = context.WithTimeout(ctx, w.policy.DatabaseTimeout)
 	defer cancel()
 	if result != nil {
-		err = w.repo.FinishWithResult(dbctx, job, *result, output.Provenance)
+		err = w.repo.FinishWithResult(dbctx, job, *result, output.Provenance, similarIDs)
 		// The rolled-back transaction rejected the result; record it as invalid output.
 		// Reusing dbctx keeps both calls within one database timeout of the lease budget.
 		if errors.Is(err, analysis.ErrInvalid) {
