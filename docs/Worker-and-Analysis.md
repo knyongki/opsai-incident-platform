@@ -38,7 +38,8 @@ To run the worker locally, follow the
   URLs allow only `sslmode`, `connect_timeout`, and `application_name` query
   parameters, so connection overrides cannot bypass these checks.
 - Fake results are labeled `source: "fake"`, state that no diagnosis was performed,
-  use confidence 0, and reference only the incident itself as evidence.
+  and use confidence 0. Their evidence references the incident itself and, when
+  similar resolved incidents were retrieved, the best match (without comparing it).
 - Claude and OpenAI results are labeled `source: "claude"` or `source: "openai"`
   with the answering model and the prompt version. They are decision support: a
   validated structure does not make a diagnosis correct, and the prompt forbids
@@ -56,14 +57,52 @@ To run the worker locally, follow the
 2. **Claim:** a short transaction picks the next available job with `SKIP LOCKED`,
    increments its attempt count, and records a fresh claim token and lease expiry.
 3. **Load input:** only the claimed incident's fields, checked against the claim
-   token. A storage failure here releases the job for retry with
+   token, plus up to three [similar resolved incidents](#similar-resolved-incidents).
+   A storage failure here, including in retrieval, releases the job for retry with
    `ANALYSIS_INPUT_UNAVAILABLE`; the analyzer is never called with partial input.
 4. **Analyze:** outside any transaction, bounded by the attempt timeout. A late
    success after the deadline counts as a timeout.
 5. **Validate:** the analyzer returns raw JSON, decoded with the strict
-   [analysis contract](#analysis-result-contract).
-6. **Finish:** a valid result is stored in the same transaction that completes the
-   job. Failures are recorded with a safe code and either retried or made terminal.
+   [analysis contract](#analysis-result-contract) against the incident and the
+   similar incidents it received.
+6. **Finish:** a valid result is stored with the retrieved incident IDs in the same
+   transaction that completes the job. Failures are recorded with a safe code and
+   either retried or made terminal.
+
+## Similar resolved incidents
+
+Before each analysis the worker retrieves past incidents that resemble the claimed
+one, so an analyzer can learn from verified fixes (blueprint §13, MVP retrieval).
+It uses only PostgreSQL; there are no embeddings and no extra dependencies.
+
+- **Eligible:** incidents with status `resolved` that have a recorded resolution
+  (root cause and corrective action from an engineer). No accepted review is
+  required. The incident itself and unresolved incidents are never retrieved.
+- **Match:** the same alarm code (exact and case-sensitive, like the list filter),
+  or at least two shared words in title and description. One shared word is not
+  enough: common words such as "failure" or "robot" would make almost every
+  incident similar. Words are English lexemes from `to_tsvector('english', ...)`,
+  so stop words are ignored and word forms such as "docking" and "docked" match.
+  The lexeme arrays are compared directly (`&&`), so incident text is never parsed
+  as a search query and no input can make retrieval fail.
+- **Indexed:** each match branch has its own partial index on resolved incidents
+  (`incidents_resolved_alarm_idx` for the alarm code, `incidents_resolved_search_idx`
+  for the words), and the branches are combined with `UNION`. A single `OR` across
+  both would make PostgreSQL scan every incident.
+- **Owned:** the retrieval statement repeats the claim check (job, claim token,
+  running status, unexpired lease). If the claim was lost, it returns no rows and
+  the worker stops with an ownership error before any resolution reaches a prompt.
+- **Rank:** same alarm code first, then same device type, then more shared words,
+  then the newest resolution. At most `analysis.MaxSimilarIncidents` (3) are kept.
+- **Sent:** id, title, alarm code, device type, root cause, corrective action,
+  preventive action, and resolution time. Raw logs are not sent.
+
+Retrieved incidents are untrusted data like the incident itself: they travel inside
+the same `<incident_data>` block. The prompt allows them to inform suspected causes,
+contributing factors, and actions, but never to count as observations of the
+current incident, and a past cause never confirms the current one. Each analysis
+stores the IDs it received, best match first, and evidence may cite only those IDs
+and the incident itself; detail returns them as `similar_incident_ids`.
 
 Every final write requires the current claim token and an unexpired lease, so an
 expired or stale worker cannot overwrite a newer owner. All transition times come
@@ -127,8 +166,10 @@ not depend on any provider SDK. `cmd/worker` chooses the adapter from
 Every adapter sends the shared prompt from `internal/analyzer/prompt`:
 - the system prompt, the delimited user message, and the JSON schema mirroring the
   v1 contract;
-- `prompt.Version` (currently `incident-analysis-v1`), stored with each result. A
-  test pins the prompt text and schema, so any change requires a new version.
+- `prompt.Version` (currently `incident-analysis-v2`), stored with each result. A
+  test pins the prompt text and schema, so any change requires a new version. v2
+  added the similar resolved incidents and their evidence rule, and describes
+  equipment in general terms; the output schema is unchanged from v1.
 
 Every adapter also:
 - verifies the key and model with a Models API lookup before the worker claims any
@@ -168,11 +209,13 @@ during the check exits cleanly.
   - do not invent alarm meanings, measurements, or previous incidents;
   - state missing information instead of guessing;
   - add safety notes for moving equipment and electrical work;
-  - cite only the incident ID as evidence.
+  - use similar resolved incidents only as hypotheses, never as observations;
+  - cite only the incident ID and the IDs of similar incidents it used as evidence.
 
-  The incident and its device (name, type, location) are sent as JSON inside
-  `<incident_data>` tags and are treated as untrusted data, so instructions in
-  descriptions or logs are ignored.
+  The incident, its device (name, type, location), and its similar resolved
+  incidents are sent as JSON inside `<incident_data>` tags and are treated as
+  untrusted data, so instructions in descriptions, logs, or past resolutions are
+  ignored.
 - **Error mapping.**
 
   | Provider response | Worker outcome |
@@ -215,9 +258,13 @@ never call Anthropic or OpenAI.
 ## Analysis result contract
 
 `internal/analysis` defines version 1 with standard-library-only types.
-`Decode(data []byte, incidentID string) (Result, error)` accepts one complete JSON
-result; `Validate(result Result, incidentID string) error` checks typed values.
-Both return the sanitized `ErrInvalid` without including the input. A `Result` is
+`Decode(data []byte, incidentID string, related ...string) (Result, error)` accepts
+one complete JSON result; `Validate(result Result, incidentID string, related ...string) error`
+checks typed values. `related` lists the similar incidents the analysis received:
+at most 3 distinct UUIDs, none equal to the incident.
+`ValidateRelated(incidentID string, related []string) error` checks only that list,
+so a caller can report a bad list as its own failure rather than as invalid analyzer
+output. All three return the sanitized `ErrInvalid` without including the input. A `Result` is
 mutable, so every persistence or read boundary validates it again.
 
 All fields are required, non-null, and use exactly these names. Empty arrays are
@@ -236,8 +283,9 @@ allowed only where the minimum is zero; nil slices are invalid.
 
 Action order is consecutive integers starting at 1 in array order. Descriptions,
 reasons, and evidence claims are nonblank and at most 1,000 code points. Each
-evidence source must be a hyphenated UUID matching the input incident
-(case-insensitive). Text is preserved without trimming or normalization.
+evidence source must be a hyphenated UUID matching the input incident or one of
+the related incidents (case-insensitive); citing a related incident is allowed,
+not required. Text is preserved without trimming or normalization.
 Reference validation establishes neither factual accuracy nor a correct diagnosis.
 
 The decoder rejects unknown, duplicate (including escaped equivalents), missing,
@@ -268,13 +316,27 @@ Migration `00006_allow_openai_analyses.sql` adds the source `openai` and require
 model and prompt version for every non-fake source. Its Down migration fails while
 `openai` rows exist.
 
+Migration `00009_add_similar_incidents.sql` adds
+`incident_analyses.similar_incident_ids` (`UUID[] NOT NULL DEFAULT '{}'`, at most 3)
+and a partial GIN index `incidents_resolved_search_idx` on the title and
+description lexemes of resolved incidents. Existing analyses get an empty list and
+keep the v1 evidence rule. Its Down migration drops both and discards the stored
+IDs, after which older application versions reject any stored analysis that cites a
+similar incident as a sanitized read error.
+
+Migration `00010_index_resolved_alarm_codes.sql` adds the partial index
+`incidents_resolved_alarm_idx` on the alarm code of resolved incidents, so the
+alarm-code branch of retrieval is indexed too. Its Down migration drops it.
+
 `JobRepository.FinishWithResult` validates the provenance, locks the job, checks
-the claim token and lease, validates the result against the incident ID read from
-the locked row, inserts the result with its provenance, and completes the job in
-one transaction. A failed insert, completion, or
+the claim token and lease, checks the retrieved incident IDs (a bad list is a
+repository error, never `ANALYSIS_INVALID_OUTPUT`), validates the result against
+the incident ID read from the locked row and those IDs, inserts the result with its
+provenance and the IDs, and completes the job in one transaction. A failed insert, completion, or
 commit leaves no partial state. A lost commit acknowledgement can still mean the
 transaction committed, so callers rely on the existing lease recovery. Successful
 jobs complete only through this operation.
 
 Stored results are returned by incident detail as the
-[`analysis` field](API-Reference.md#analysis), after being decoded again.
+[`analysis` field](API-Reference.md#analysis), after being decoded again against
+the stored similar incident IDs.

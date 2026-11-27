@@ -67,6 +67,11 @@ it fails without a running worker. **Incidents - Review and Resolution** needs a
 running worker too: it waits for the analysis, checks that a rejection without
 notes is refused, records an accepted review, resolves the incident, checks that a
 second resolve returns 409, and reads the resolved detail. Its records persist.
+**Incidents - Similar Retrieval** also needs a running worker: it resolves an
+incident with a unique alarm code, creates a second incident with the same code,
+and checks that the second analysis lists the resolved one first in
+`similar_incident_ids` and that evidence cites only retrieved incidents (with the
+fake analyzer, it must cite the resolved one). Its records persist.
 HTTP assertions do not replace the repository transaction integration tests.
 
 ## 4. Stop

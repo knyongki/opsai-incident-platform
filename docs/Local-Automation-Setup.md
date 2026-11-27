@@ -449,11 +449,13 @@ described in [Worker and analysis](Worker-and-Analysis.md).
 
 5. Set Postman base_url to `http://127.0.0.1:18082`. Run **Incidents - Worker
    Result** with the folder runner: it creates its own device and incident, then
-   polls detail at most 20 times (about 500 ms apart) until the job is completed
+   polls detail at most 300 times (about 500 ms apart) until the job is completed
    and `analysis` holds the stored result with `source: "fake"`. POST still returns
    queued and status `open`; the poll then expects status `analyzed`. Polling repeats only in the runner; a
-   single Send checks once. With `WORKER_FAKE_OUTCOME=invalid-output` that folder
-   fails by design; instead run Incidents - Manual and expect `analysis_status:
+   single Send checks once. Then run **Incidents - Similar Retrieval** the same
+   way: it resolves one incident and checks that a second incident with the same
+   alarm code retrieves it first and that the fake analysis cites it. With
+   `WORKER_FAKE_OUTCOME=invalid-output` in private `.env` both folders fail by design; instead run Incidents - Manual and expect `analysis_status:
    failed`, status `analysis_failed`, and `analysis: null`. Restore Postman's base_url to your usual API afterward.
 
 For a visible transition, set WORKER_FAKE_DELAY to 5s before starting the worker.

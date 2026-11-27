@@ -48,8 +48,15 @@ user's go-ahead each time. Milestone 5A is complete: the review and resolve
 endpoints (the only incident update endpoints), migrations 00007 and 00008 (00008
 adds the `cancelled` job status, so resolving stops further analysis), tests, local
 Postman, and docs.
+Milestone 5B (similar-incident retrieval) was approved on 2026-11-27 together with
+migration 00009, and its review fixes with migration 00010 (an alarm-code index); it
+is in review in [the task status](docs/Tasks.md): PostgreSQL-only
+retrieval of up to three similar resolved incidents as worker context, stored
+`similar_incident_ids`, evidence limited to retrieved incidents, prompt
+incident-analysis-v2, tests, local Postman, and docs.
 No later milestone is authorized yet.
-Do not add further incident update endpoints, more AI providers, AI tools or retrieval, MQTT,
+Do not add further incident update endpoints, more AI providers, AI tools, embeddings or
+document retrieval, MQTT,
 authentication, cloud synchronization, CI workflows, or later features without
 an explicit new user request. The blueprint is a roadmap, not blanket authorization.
 

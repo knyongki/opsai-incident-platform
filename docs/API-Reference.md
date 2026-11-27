@@ -305,19 +305,29 @@ failed jobs, and for completed jobs that predate stored results. Otherwise:
   "schema_version": 1,
   "source": "claude",
   "model_name": "claude-opus-5-5",
-  "prompt_version": "incident-analysis-v1",
+  "prompt_version": "incident-analysis-v2",
   "created_at": "UTC timestamp",
   "result": { "summary": "...", "primary_suspected_cause": "...",
               "contributing_factors": [], "observed_conditions": ["..."],
               "recommended_actions": [], "safety_notes": ["..."],
-              "confidence": 0, "evidence": [{ "source_id": "incident UUID", "claim": "..." }] }
+              "confidence": 0, "evidence": [{ "source_id": "incident UUID", "claim": "..." },
+                                            { "source_id": "similar incident UUID", "claim": "..." }] },
+  "similar_incident_ids": ["similar incident UUID"]
 }
 ```
+
+`similar_incident_ids` lists the resolved incidents the analyzer received as
+context, best match first (at most 3; see
+[similar resolved incidents](Worker-and-Analysis.md#similar-resolved-incidents)).
+It is an empty array when none matched and for analyses stored before retrieval
+existed. Evidence cites the incident itself and may also cite these IDs, so every
+`source_id` can be looked up with `GET /api/v1/incidents/{id}`.
 
 `source` says which analyzer produced the result:
 
 - `fake` is deterministic test output: no diagnosis was performed, confidence is
-  0, and `model_name` and `prompt_version` are null.
+  0, and `model_name` and `prompt_version` are null. When similar incidents were
+  retrieved, its evidence also cites the first one.
 - `claude` comes from the [Claude analyzer](Worker-and-Analysis.md#claude-analyzer).
   `model_name` is the model that answered (it can differ from the configured one
   after a refusal fallback), and `prompt_version` identifies the prompt. It is
@@ -330,7 +340,8 @@ The result fields are defined in the
 [analysis contract](Worker-and-Analysis.md#analysis-result-contract). Stored JSON
 is decoded again with the strict validator before it is returned. An unsupported
 version or source, provenance that does not match its source, a malformed result,
-evidence for another incident, or a result attached to a non-completed job returns
+evidence for an incident that is neither this one nor in `similar_incident_ids`,
+or a result attached to a non-completed job returns
 500 `INTERNAL_ERROR`; unvalidated JSON is
 never returned. The incident, job status, and analysis are read in one SQL
 statement, so a concurrent completion cannot produce a mixed response.

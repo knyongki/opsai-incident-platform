@@ -15,8 +15,9 @@ not replace qualified engineering judgment.
 > of analyzers: **Claude** or **OpenAI** (real structured analysis with one shared
 > prompt, labeled `source: "claude"` or `"openai"` with the model and prompt
 > version) and a deterministic **fake analyzer** for development and testing. Fake results are labeled `source: "fake"`, state that
-> no diagnosis was performed, and have confidence 0. Retrieval of similar
-> incidents and engineer review are on the [roadmap](#roadmap).
+> no diagnosis was performed, and have confidence 0. Each analysis receives
+> similar resolved incidents as context, and engineers review analyses and record
+> resolutions. Evaluation and AI tools are on the [roadmap](#roadmap).
 
 ## What you can do today
 
@@ -31,6 +32,10 @@ not replace qualified engineering judgment.
 - **Review and resolve:** engineers accept or reject the AI analysis (every review
   is kept) and record the verified root cause and fix, which marks the incident
   `resolved`.
+- **Learn from past fixes:** before each analysis the worker retrieves up to three
+  similar resolved incidents (same alarm code or at least two shared words) with their verified
+  fixes. The analysis lists them as `similar_incident_ids` and may cite them as
+  evidence.
 
 ## How it works
 
@@ -129,8 +134,10 @@ Example incident detail after analysis (fields shortened):
       "result": {
         "summary": "...",
         "confidence": 0,
-        "evidence": [{ "source_id": "00000000-0000-4000-8000-000000000001", "claim": "..." }]
-      }
+        "evidence": [{ "source_id": "00000000-0000-4000-8000-000000000001", "claim": "..." },
+                     { "source_id": "00000000-0000-4000-8000-000000000002", "claim": "..." }]
+      },
+      "similar_incident_ids": ["00000000-0000-4000-8000-000000000002"]
     }
   }
 }
@@ -170,8 +177,8 @@ Unit tests need no database. PostgreSQL integration tests (transactions, job
 leases, stored analysis) run with an explicit build tag; see
 [repository integration tests](docs/Local-Automation-Setup.md#repository-integration-tests).
 The versioned Postman collection in [`api/postman/OpsAI API`](api/postman/OpsAI%20API)
-covers system, device, incident, and worker-result requests; only **System** runs
-automatically.
+covers system, device, incident, worker-result, review, and similar-retrieval
+requests; only **System** runs automatically.
 
 ## Safety and limitations
 
@@ -182,8 +189,9 @@ automatically.
   verify findings before acting, especially near moving or energized equipment.
 - With a real analyzer, incident text, logs, and device details are sent to that
   provider's API (Anthropic or OpenAI). Use synthetic data unless that is acceptable for your data.
-- Validation checks structure and that evidence references the incident itself;
-  it does not prove a diagnosis is correct.
+- Validation checks structure and that evidence references the incident itself or
+  a similar incident it was given; it does not prove a diagnosis is correct. A
+  similar past incident is a hint, not proof that the same cause applies.
 - No authentication yet: the API binds to localhost by default and is meant for
   local development.
 - Database errors and connection strings are never returned or logged. Each
@@ -218,9 +226,8 @@ for reads and writes, and 60 seconds for idle connections.
 
 Planned work from the [project blueprint](docs/OpsAI-Project-Blueprint.md):
 
-- Retrieval of similar resolved incidents, and read-only AI tools, for richer
-  analysis context.
-- An evaluation dataset to score the analyzers.
+- An evaluation dataset to score the analyzers (5C).
+- Read-only AI tools and document retrieval for richer analysis context.
 - Authentication and roles, MQTT telemetry, OpenAPI docs, and CI.
 
 Milestone status is tracked in [docs/Tasks.md](docs/Tasks.md). Contributor rules
