@@ -204,6 +204,8 @@ requests; only **System** runs automatically.
 | Path | Contents |
 | --- | --- |
 | `cmd/api`, `cmd/worker` | Entry points: configuration, wiring, graceful shutdown |
+| `cmd/evaluate`, `internal/evaluation` | Synthetic evaluation dataset, keyword scoring, and the database-free scoring command |
+| `internal/analyzer/provider` | The one place that builds the chosen analyzer for both commands |
 | `internal/device`, `internal/incident` | Domain models, validation, and services |
 | `internal/analysis` | Versioned analysis contract and strict decoder |
 | `internal/worker` | Job processing, retry policy, fake analyzer |
@@ -226,7 +228,6 @@ for reads and writes, and 60 seconds for idle connections.
 
 Planned work from the [project blueprint](docs/OpsAI-Project-Blueprint.md):
 
-- An evaluation dataset to score the analyzers (5C).
 - Read-only AI tools and document retrieval for richer analysis context.
 - Authentication and roles, MQTT telemetry, OpenAPI docs, and CI.
 

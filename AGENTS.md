@@ -48,12 +48,13 @@ user's go-ahead each time. Milestone 5A is complete: the review and resolve
 endpoints (the only incident update endpoints), migrations 00007 and 00008 (00008
 adds the `cancelled` job status, so resolving stops further analysis), tests, local
 Postman, and docs.
-Milestone 5B (similar-incident retrieval) was approved on 2026-11-27 together with
-migration 00009, and its review fixes with migration 00010 (an alarm-code index); it
-is in review in [the task status](docs/Tasks.md): PostgreSQL-only
-retrieval of up to three similar resolved incidents as worker context, stored
-`similar_incident_ids`, evidence limited to retrieved incidents, prompt
-incident-analysis-v2, tests, local Postman, and docs.
+Milestone 5B is complete: PostgreSQL-only retrieval of up to three similar
+resolved incidents as worker context, migrations 00009 and 00010 (an alarm-code
+index), stored `similar_incident_ids`, evidence limited to retrieved incidents,
+prompt incident-analysis-v2, tests, local Postman, and docs.
+Milestone 5C is complete: 12 synthetic evaluation cases, deterministic keyword
+scoring, and the database-free `cmd/evaluate` command; no migration and no new
+dependency. Live evaluation runs are billed and need a go-ahead each time.
 No later milestone is authorized yet.
 Do not add further incident update endpoints, more AI providers, AI tools, embeddings or
 document retrieval, MQTT,
@@ -70,6 +71,8 @@ not authorization to implement later features.
 - Module: `github.com/knyongki/opsai-incident-platform`.
 - `cmd/api` wires configuration, logging, HTTP startup, and shutdown.
 - `cmd/worker` wires the explicitly chosen analyzer (fake, claude, or openai), the provider startup check, and bounded shutdown.
+- `cmd/evaluate` scores one analyzer (explicit `EVAL_ANALYZER`) against `internal/evaluation`'s
+  embedded synthetic cases without a database; `internal/analyzer/provider` builds the analyzer for both commands.
 - `internal/worker` owns job processing, retry policy, and consumer-owned interfaces.
 - `internal/analysis` owns the versioned result contract, provenance, and provider-independent validation.
 - `internal/analyzer/prompt` owns the shared, versioned prompt and schema; any change requires a new Version.

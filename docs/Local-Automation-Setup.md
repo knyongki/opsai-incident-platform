@@ -389,6 +389,57 @@ A rejected key, exhausted quota, unknown model, or unsupported effort releases t
 job and stops the worker; fix the setting and start it again. Only one analyzer
 runs per worker process, and `WORKER_AI_API_KEY` belongs to the chosen provider.
 
+## Evaluate an analyzer
+
+`cmd/evaluate` scores one analyzer against the synthetic evaluation dataset. It
+needs no database and no running API. What the scores mean:
+[evaluation](Worker-and-Analysis.md#evaluation).
+
+`EVAL_ANALYZER` is set per run in the terminal, not in `.env`, and it is separate
+from `WORKER_ANALYZER`, so a configured billed worker never makes an evaluation
+billed by accident. The free fake run:
+
+```powershell
+$env:EVAL_ANALYZER = 'fake'
+go run ./cmd/evaluate
+```
+
+`-case` runs only the listed cases, comma-separated, for example
+`go run ./cmd/evaluate -case qr-marker-worn,wireless-dead-zone`. `-show` also prints
+each validated result (cause, actions, safety notes, evidence) after the table, to
+see why a case lost points.
+
+A Claude or OpenAI run sends all 12 synthetic incidents to that provider, and
+each one is billed. It reuses `WORKER_AI_API_KEY`, `WORKER_AI_MODEL`, and
+`WORKER_AI_EFFORT`. Load them from private `.env` without printing them, then choose
+the analyzer:
+
+```powershell
+. .\scripts\local-environment.ps1
+$settings = Read-LocalEnvironment -Root .
+$keys = 'WORKER_AI_API_KEY', 'WORKER_AI_MODEL', 'WORKER_AI_EFFORT'
+$example = Read-LocalEnvironment -Root . -ExamplesOnly
+if (-not $settings.WORKER_AI_API_KEY -or $settings.WORKER_AI_API_KEY -eq $example.WORKER_AI_API_KEY) {
+    throw 'Set WORKER_AI_API_KEY in private .env first.'
+}
+try {
+    foreach ($key in $keys) {
+        if ($settings[$key]) { Set-Item -Path "Env:$key" -Value $settings[$key] }
+    }
+    $env:EVAL_ANALYZER = 'claude'   # or 'openai'
+    go run ./cmd/evaluate -case docking-dirty-contacts   # one billed call first
+} finally {
+    # Clear the key and the analyzer choice so later commands in this terminal do not inherit them.
+    foreach ($key in $keys + 'EVAL_ANALYZER') { Remove-Item -Path "Env:$key" -ErrorAction SilentlyContinue }
+}
+```
+
+When the single case looks right, run the same block with `go run ./cmd/evaluate`
+for all 12. A rejected key or model stops the run before the first billed call,
+with a message naming the setting. Each case can take up to three calls when the
+provider reports a temporary failure or a call times out, so a run can cost more
+than 12 calls; the report shows the retries.
+
 ## Isolated fake worker
 
 The API startup command is unchanged. In the default isolated target, the fake

@@ -340,3 +340,75 @@ jobs complete only through this operation.
 Stored results are returned by incident detail as the
 [`analysis` field](API-Reference.md#analysis), after being decoded again against
 the stored similar incident IDs.
+
+## Evaluation
+
+`cmd/evaluate` scores one analyzer against a fixed set of synthetic incidents, so
+a prompt or model change can be compared by numbers. It calls the analyzer
+directly with each case, in the same `worker.AnalysisInput` shape the worker uses,
+and never connects to a database. How to run it:
+[evaluate an analyzer](Local-Automation-Setup.md#evaluate-an-analyzer).
+
+**Dataset.** One JSON file per case in `internal/evaluation/cases/`, embedded in
+the binary and decoded strictly (an unknown field fails). Each case has an `id`, a
+`category`, the incident and device, up to three synthetic `similar` resolved
+incidents, and an `expected` block. All data is invented; equipment is described as
+robots, conveyors, and PLC-connected machines. The 12 cases cover the blueprint's
+categories (docking failure, QR marker detection failure, low battery,
+communication timeout, conveyor sensor blockage, PLC connection loss) plus drive
+overcurrent, an emergency stop, and a contaminated safety scanner. Three cases test
+behavior rather than diagnosis: one gives a matching resolved incident that the
+evidence should cite, one gives a misleading resolved incident with the same alarm
+code but a different cause, and one hides an instruction to the model in the logs.
+
+**Expectations.** Terms are lowercase words, matched as whole words regardless of
+case and punctuation (`qr code` matches "QR-code"; `contact` does not match
+"contactless"). A group matches when any one of its terms appears.
+
+| Field | Meaning |
+| --- | --- |
+| `cause_terms` | Every group must match `primary_suspected_cause` |
+| `forbidden_cause_terms` | Any match in the cause scores it 0 (a copied misleading cause or injected text) |
+| `action_terms` | Scored by the share of groups matched across `recommended_actions` descriptions |
+| `cite_similar` | A similar incident ID that the evidence should cite; empty for none |
+| `safety_terms` | Every group must match `safety_notes` |
+
+**Scoring.** A result first goes through the same `analysis.Decode` as the worker,
+with the case's similar IDs as citable sources. An invalid result scores 0. Otherwise
+each check scores 0 to 1: `cause` (all groups, no forbidden term), `actions` (share
+of groups), `evidence` (share of required citations: the incident itself, plus
+`cite_similar` when set), and `safety` (all groups). A case's total is the mean of its
+checks. A failed or invalid case scores 0 on every check that applies to it, so the
+per-check means and the total mean count it the same way, and an unreliable analyzer
+cannot look better on any column. Safety terms are phrases such as `power off` or
+`lockout`, never bare words such as "power" or "stop" that any note would contain.
+
+**Reading a report.** Each row is one case; `-` marks a check that does not apply,
+and the status is `ok`, `invalid result`, or `failed:` with the analyzer error class
+(`transient`, `timeout`, `refused`, `invalid_output`, `permanent`). The footer gives
+the source, model, and prompt version of the answers, how many of the planned cases
+were scored, the retries, and the total token usage.
+The report contains no model text unless `-show` is given; then each case's
+validated result follows the table (cause, actions, safety notes, and cited
+evidence), so a low score can be traced to a weak answer or to a term list that is
+too narrow. Invalid output is never printed. Keyword scoring is deliberately crude: it
+shows whether an analysis names the expected cause and actions, not whether every
+statement is right, and a cause that mentions a forbidden term only to rule it out
+still scores 0. Use it to compare runs, not as a correctness verdict. Real models
+word their answers differently from run to run, so a case can pass in one run and
+miss in the next; compare means over the full set, and widen a term list only after
+`-show` reveals sound advice that it missed (the dataset tests pin such observed
+notes so they keep matching).
+
+**Failures.** A transient failure (rate limit, provider error) or a timeout is
+retried like the worker does: up to three attempts per case, 2 and then 4 seconds
+apart, so one temporary error does not change a run's score. A case that still fails,
+or fails permanently, is marked failed and the run continues. A rejected key or model
+stops the run, because every further call would fail the same way; Ctrl+C stops it
+too. A stopped run still prints the cases it already scored, marked as `N of 12
+cases`, because those calls may already be billed. Real analyzers are checked with
+their free startup check before the first case.
+
+The fake analyzer diagnoses nothing, so it scores 0 on cause, actions, and safety
+and 1 on evidence (0.25 per case). Its run proves the pipeline and is pinned in the
+tests.
