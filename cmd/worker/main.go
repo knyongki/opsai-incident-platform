@@ -10,8 +10,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/knyongki/opsai-incident-platform/internal/analyzer/claude"
-	"github.com/knyongki/opsai-incident-platform/internal/analyzer/openai"
+	"github.com/knyongki/opsai-incident-platform/internal/analyzer/provider"
 	"github.com/knyongki/opsai-incident-platform/internal/config"
 	"github.com/knyongki/opsai-incident-platform/internal/platform/database"
 	"github.com/knyongki/opsai-incident-platform/internal/platform/logging"
@@ -94,19 +93,8 @@ type providerChecker interface {
 	Check(context.Context) error
 }
 
-// newAnalyzer is the only place that knows the providers; adding one means one
-// case here and one adapter package.
 func newAnalyzer(cfg config.WorkerConfig) (worker.Analyzer, error) {
-	switch cfg.Analyzer {
-	case config.AnalyzerFake:
-		return cfg.Fake, nil
-	case config.AnalyzerClaude:
-		return claude.New(claude.Config{APIKey: cfg.AI.APIKey, Model: cfg.AI.Model, Effort: cfg.AI.Effort})
-	case config.AnalyzerOpenAI:
-		return openai.New(openai.Config{APIKey: cfg.AI.APIKey, Model: cfg.AI.Model, Effort: cfg.AI.Effort})
-	}
-	// config.LoadWorker already rejects unknown analyzers.
-	return nil, errors.New("analyzer has no adapter")
+	return provider.New(cfg.Analyzer, cfg.Fake, cfg.AI)
 }
 
 // checkFailure turns a classified startup-check error into an operator message
