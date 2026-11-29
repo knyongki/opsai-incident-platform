@@ -55,6 +55,9 @@ prompt incident-analysis-v2, tests, local Postman, and docs.
 Milestone 5C is complete: 12 synthetic evaluation cases, deterministic keyword
 scoring, and the database-free `cmd/evaluate` command; no migration and no new
 dependency. Live evaluation runs are billed and need a go-ahead each time.
+Milestone 6A is complete: `cmd/demo` plays the eight-step MVP scenario through the
+public API, seeding resolved incidents through the API; no migration, no new
+dependency, and no API change.
 No later milestone is authorized yet.
 Do not add further incident update endpoints, more AI providers, AI tools, embeddings or
 document retrieval, MQTT,
@@ -71,6 +74,7 @@ not authorization to implement later features.
 - Module: `github.com/knyongki/opsai-incident-platform`.
 - `cmd/api` wires configuration, logging, HTTP startup, and shutdown.
 - `cmd/worker` wires the explicitly chosen analyzer (fake, claude, or openai), the provider startup check, and bounded shutdown.
+- `cmd/demo` plays the MVP scenario against a running local API and worker (localhost `-base-url` only).
 - `cmd/evaluate` scores one analyzer (explicit `EVAL_ANALYZER`) against `internal/evaluation`'s
   embedded synthetic cases without a database; `internal/analyzer/provider` builds the analyzer for both commands.
 - `internal/worker` owns job processing, retry policy, and consumer-owned interfaces.

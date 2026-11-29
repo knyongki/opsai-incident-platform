@@ -23,6 +23,7 @@ describe implemented behavior and operating instructions.
 | 5A - Review and resolution | Finished | Review (append-only history) and resolve endpoints, migrations 00007 and 00008 (job status `cancelled`: resolving stops analysis), detail `review` and `resolution`, two code review rounds fixed (review race, claim safeguard, duplicate JSON keys, indexed latest review), and Postman Review and Resolution folder; accepted 2026-11-15 |
 | 5B - Similar-incident retrieval | Finished | PostgreSQL-only retrieval of up to three resolved incidents (same alarm code or two shared word stems, through two indexed branches), migrations 00009 and 00010, stored `similar_incident_ids`, evidence limited to retrieved incidents, prompt `incident-analysis-v2`, five code review fixes, and Postman Similar Retrieval folder; prompt v2 not yet run live; accepted 2026-11-29 |
 | 5C - Evaluation dataset and scoring | Finished | 12 synthetic cases with keyword scoring and the database-free `cmd/evaluate` (`-case` list, `-show`), shared `internal/analyzer/provider`, retries and partial reports after code review, no migration or dependency; first OpenAI baseline (prompt v2) 0.92 mean with the remaining misses traced to narrow term lists; Claude baseline not run; accepted 2026-11-29 |
+| 6A - MVP demo and seed data | Finished | `cmd/demo` plays the eight-step MVP scenario through the public API (seeds resolved through the API, so seeding is free; localhost-only `-base-url`; each failed step named); passed live with the fake worker on the main database (twice) and in the isolated setup; no migration, dependency, or API change; billed demo not run; accepted 2026-11-29 |
 
 The full incident and AI workflows remain on the blueprint. Results come from the
 fake, Claude, or OpenAI analyzer, labeled with `source`, `model_name`, and
@@ -38,7 +39,8 @@ Lasting contracts and commands are in the [API reference](API-Reference.md)
 [storage](Worker-and-Analysis.md#storage), and
 [evaluation](Worker-and-Analysis.md#evaluation)), the
 [worker setup guide](Local-Automation-Setup.md#isolated-fake-worker), and
-[evaluating an analyzer](Local-Automation-Setup.md#evaluate-an-analyzer).
+[evaluating an analyzer](Local-Automation-Setup.md#evaluate-an-analyzer), and
+[running the demo](Local-Automation-Setup.md#run-the-demo).
 
 ## How to maintain this file
 

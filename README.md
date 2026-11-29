@@ -104,6 +104,21 @@ For real analyses, use the [Claude worker](docs/Local-Automation-Setup.md#claude
 or the [OpenAI worker](docs/Local-Automation-Setup.md#openai-worker) with your own
 API key; each analysis is billed.
 
+### See the whole workflow
+
+With the API and a worker running, one command plays the MVP scenario end to end:
+it seeds two resolved docking incidents, registers `Robot-07`, submits a
+`DOCKING_FAILED` incident, waits for the analysis, prints the findings and the
+similar resolved incidents they drew on, reviews and resolves the incident, and
+shows that a similar new incident now retrieves it first.
+
+```powershell
+go run ./cmd/demo
+```
+
+It writes permanent incidents, so run it against a disposable local database. See
+[run the demo](docs/Local-Automation-Setup.md#run-the-demo).
+
 ## API at a glance
 
 | Method and path | Purpose |
@@ -205,6 +220,7 @@ requests; only **System** runs automatically.
 | --- | --- |
 | `cmd/api`, `cmd/worker` | Entry points: configuration, wiring, graceful shutdown |
 | `cmd/evaluate`, `internal/evaluation` | Synthetic evaluation dataset, keyword scoring, and the database-free scoring command |
+| `cmd/demo` | The MVP scenario as one command against a running API and worker, seeding through the API |
 | `internal/analyzer/provider` | The one place that builds the chosen analyzer for both commands |
 | `internal/device`, `internal/incident` | Domain models, validation, and services |
 | `internal/analysis` | Versioned analysis contract and strict decoder |

@@ -389,6 +389,44 @@ A rejected key, exhausted quota, unknown model, or unsupported effort releases t
 job and stops the worker; fix the setting and start it again. Only one analyzer
 runs per worker process, and `WORKER_AI_API_KEY` belongs to the chosen provider.
 
+## Run the demo
+
+`cmd/demo` plays the MVP acceptance scenario against a running API and worker,
+using only the public API, and prints each step:
+
+| Step | What it shows |
+| --- | --- |
+| 0 | Seeds two `DOCKING_FAILED` incidents on `Robot-12` and resolves them at once, which cancels their analysis jobs, so seeding is free |
+| 1-3 | Reuses or registers `Robot-07`, submits a `DOCKING_FAILED` incident with three log lines, and shows the `202 Accepted` and its time |
+| 4 | The analysis status changes (`queued` -> `running` -> `completed`) |
+| 5 | Observed conditions, suspected cause, contributing factors, and actions |
+| 6 | The similar resolved incidents retrieved, with their verified root causes, and the evidence citing one |
+| 7 | An `accepted` review and the resolution with the verified corrective action |
+| 8 | A similar follow-up incident whose analysis retrieves the step-2 incident first |
+
+A failed step stops the demo with its number and a non-zero exit code. The fake
+analyzer must cite a retrieved incident as evidence; a real one may choose not to.
+
+1. Start the API with `scripts/start-local.ps1`, and a worker on the same database:
+   the [fake worker on the main database](#fake-worker-on-the-main-database), or a
+   real worker. For the [isolated setup](#isolated-fake-worker), point the demo at
+   its second API instead.
+2. In another terminal, run the demo:
+
+   ```powershell
+   go run ./cmd/demo                                     # API on http://127.0.0.1:8080
+   go run ./cmd/demo -base-url http://127.0.0.1:18082    # the isolated setup's second API
+   ```
+
+   `-base-url` must be a localhost URL. `-timeout` (default `3m`) bounds the wait
+   for each analysis; a stuck analysis usually means no worker is running against
+   the API's database.
+
+Each run adds four incidents (two seeds, the demo incident, and the follow-up) that
+no API can delete; devices are reused by name. Use a disposable local database.
+With the fake worker the demo is free. With a real worker it makes two billed
+analyses, plus a seed's only if the worker claims it before the immediate resolve.
+
 ## Evaluate an analyzer
 
 `cmd/evaluate` scores one analyzer against the synthetic evaluation dataset. It
