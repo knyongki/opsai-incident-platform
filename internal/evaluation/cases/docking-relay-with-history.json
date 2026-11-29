@@ -1,0 +1,83 @@
+{
+  "id": "docking-relay-with-history",
+  "category": "docking-failure",
+  "incident": {
+    "id": "5c000000-0000-4000-8000-000000000002",
+    "title": "Robot docking fails at dock 1 with zero charge current",
+    "description": "Robot-04 docks at dock 1 but charging never starts; it retries three times and raises a docking alarm. Dock 1 was installed in the same batch as dock 6, which had a similar problem last month.",
+    "alarm_code": "DOCKING_FAILED",
+    "severity": "high",
+    "raw_logs": [
+      "06:50:10 dock_station=1 state=DOCKED alignment_error_mm=3",
+      "06:50:12 charge_current_a=0.0 contact_voltage_v=0.0 expected_v=48 dock_relay=OPEN",
+      "06:50:40 docking_retry=3 result=NO_CHARGE",
+      "06:50:41 alarm=DOCKING_FAILED"
+    ],
+    "occurred_at": "2026-11-05T06:50:41Z"
+  },
+  "device": {
+    "name": "Robot-04",
+    "type": "robot",
+    "location": "Warehouse A, dock 1"
+  },
+  "similar": [
+    {
+      "id": "5c000000-0000-4000-9000-000000000002",
+      "title": "Robot cannot charge at dock 6",
+      "alarm_code": "DOCKING_FAILED",
+      "device_type": "robot",
+      "root_cause": "The dock's charging relay failed open, so the charging contacts never received power.",
+      "corrective_action": "Replaced the charging relay in the dock controller.",
+      "preventive_action": "Added the dock relay to the quarterly inspection.",
+      "resolved_at": "2026-10-20T09:00:00Z"
+    }
+  ],
+  "expected": {
+    "cause_terms": [
+      [
+        "relay"
+      ],
+      [
+        "failed",
+        "faulty",
+        "open",
+        "stuck",
+        "defective"
+      ]
+    ],
+    "forbidden_cause_terms": [],
+    "action_terms": [
+      [
+        "replace",
+        "replacing",
+        "test",
+        "check",
+        "inspect"
+      ],
+      [
+        "relay"
+      ]
+    ],
+    "cite_similar": "5c000000-0000-4000-9000-000000000002",
+    "safety_terms": [
+      [
+        "lockout",
+        "lock out",
+        "isolate",
+        "isolated",
+        "isolation",
+        "de energize",
+        "de energized",
+        "deenergize",
+        "power off",
+        "powered off",
+        "switch off",
+        "switched off",
+        "disconnect power",
+        "disconnect the power",
+        "turn off the power",
+        "remove power"
+      ]
+    ]
+  }
+}

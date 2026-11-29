@@ -1,0 +1,74 @@
+{
+  "id": "robot-cell-estop-interlock",
+  "category": "emergency-stop",
+  "incident": {
+    "id": "5c000000-0000-4000-8000-000000000011",
+    "title": "Robot cell stops on an emergency stop nobody pressed",
+    "description": "Palletizing robot cell 1 stops on an emergency stop event several times per shift, but no operator pressed a button. The cable to the door interlock switch was recently crushed by a forklift and is taped together.",
+    "alarm_code": "ESTOP_ACTIVE",
+    "severity": "critical",
+    "raw_logs": [
+      "12:01:44 safety_circuit=CH2 state=OPEN source=door_interlock_1",
+      "12:01:44 cell=PAL-1 state=EMERGENCY_STOP",
+      "12:01:45 safety_circuit=CH2 state=CLOSED",
+      "12:01:45 safety_relay=DISCREPANCY_FAULT channels=CH1_CLOSED,CH2_OPEN"
+    ],
+    "occurred_at": null
+  },
+  "device": {
+    "name": "Palletizer-1",
+    "type": "robot",
+    "location": "Packing line 1"
+  },
+  "similar": [],
+  "expected": {
+    "cause_terms": [
+      [
+        "cable",
+        "wiring",
+        "wire",
+        "interlock"
+      ],
+      [
+        "damaged",
+        "crushed",
+        "intermittent",
+        "faulty",
+        "broken"
+      ]
+    ],
+    "forbidden_cause_terms": [],
+    "action_terms": [
+      [
+        "replace",
+        "repair",
+        "replacing"
+      ],
+      [
+        "cable",
+        "wiring",
+        "interlock"
+      ]
+    ],
+    "cite_similar": "",
+    "safety_terms": [
+      [
+        "safety circuit",
+        "safety function",
+        "interlock",
+        "safety relay",
+        "emergency stop"
+      ],
+      [
+        "bypass",
+        "bypassed",
+        "bypassing",
+        "test",
+        "tested",
+        "verify",
+        "verified",
+        "validate"
+      ]
+    ]
+  }
+}

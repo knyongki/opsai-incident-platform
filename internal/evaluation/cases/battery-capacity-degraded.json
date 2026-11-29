@@ -1,0 +1,70 @@
+{
+  "id": "battery-capacity-degraded",
+  "category": "low-battery",
+  "incident": {
+    "id": "5c000000-0000-4000-8000-000000000004",
+    "title": "Robot battery drops below threshold mid-shift",
+    "description": "Robot-11 reaches 15 % charge two hours into a shift that it normally finishes with 40 % left. Its battery is four years old, and the fleet report shows full-charge capacity falling month over month.",
+    "alarm_code": "BATTERY_LOW",
+    "severity": "medium",
+    "raw_logs": [
+      "13:20:00 battery_soc_pct=15 battery_health_pct=62 cycle_count=1840",
+      "13:20:00 full_charge_capacity_ah=49.6 rated_capacity_ah=80",
+      "13:20:01 mission=ABORTED reason=LOW_BATTERY",
+      "13:21:30 charge_rate_a=30.1 charger=OK"
+    ],
+    "occurred_at": null
+  },
+  "device": {
+    "name": "Robot-11",
+    "type": "robot",
+    "location": "Warehouse A"
+  },
+  "similar": [],
+  "expected": {
+    "cause_terms": [
+      [
+        "battery"
+      ],
+      [
+        "degraded",
+        "degradation",
+        "capacity",
+        "aged",
+        "aging",
+        "ageing",
+        "worn",
+        "health",
+        "end of life"
+      ]
+    ],
+    "forbidden_cause_terms": [],
+    "action_terms": [
+      [
+        "replace",
+        "replacement",
+        "replacing"
+      ],
+      [
+        "monitor",
+        "track",
+        "schedule",
+        "plan",
+        "review"
+      ]
+    ],
+    "cite_similar": "",
+    "safety_terms": [
+      [
+        "thermal runaway",
+        "swelling",
+        "swollen",
+        "damaged battery",
+        "battery handling",
+        "lithium",
+        "protective equipment",
+        "ppe"
+      ]
+    ]
+  }
+}

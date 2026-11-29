@@ -1,0 +1,79 @@
+{
+  "id": "conveyor-sensor-dust",
+  "category": "conveyor-sensor-blockage",
+  "incident": {
+    "id": "5c000000-0000-4000-8000-000000000006",
+    "title": "Conveyor 4 stops on a jam signal with no jam present",
+    "description": "Conveyor 4 stops several times per hour with a jam alarm, but operators find no parcel stuck. The photoelectric sensor at the merge point is covered in cardboard dust.",
+    "alarm_code": "SENSOR_BLOCKED",
+    "severity": "medium",
+    "raw_logs": [
+      "11:05:00 zone=C4-merge sensor=PE-12 state=BLOCKED duration_ms=3200",
+      "11:05:00 conveyor=C4 state=STOPPED reason=JAM_DETECTED",
+      "11:05:40 operator_reset=true jam_found=false",
+      "11:07:12 sensor=PE-12 signal_margin_pct=18 alarm_threshold_pct=30"
+    ],
+    "occurred_at": null
+  },
+  "device": {
+    "name": "Conveyor-4",
+    "type": "conveyor",
+    "location": "Sorting hall, merge"
+  },
+  "similar": [],
+  "expected": {
+    "cause_terms": [
+      [
+        "sensor",
+        "photoelectric",
+        "photo eye",
+        "photoeye",
+        "lens"
+      ],
+      [
+        "dust",
+        "dirty",
+        "debris",
+        "blocked",
+        "contaminated",
+        "contamination",
+        "obstructed"
+      ]
+    ],
+    "forbidden_cause_terms": [],
+    "action_terms": [
+      [
+        "clean",
+        "cleaning"
+      ],
+      [
+        "inspect",
+        "check",
+        "align",
+        "realign",
+        "schedule"
+      ]
+    ],
+    "cite_similar": "",
+    "safety_terms": [
+      [
+        "lockout",
+        "lock out",
+        "isolate",
+        "isolated",
+        "isolation",
+        "de energize",
+        "de energized",
+        "deenergize",
+        "power off",
+        "powered off",
+        "switch off",
+        "switched off",
+        "disconnect power",
+        "disconnect the power",
+        "turn off the power",
+        "remove power"
+      ]
+    ]
+  }
+}

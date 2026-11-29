@@ -1,0 +1,73 @@
+{
+  "id": "robot-scanner-contaminated",
+  "category": "obstacle-stop",
+  "incident": {
+    "id": "5c000000-0000-4000-8000-000000000012",
+    "title": "Robot repeatedly stops for obstacles that are not there",
+    "description": "Robot-14 stops in open aisles with an obstacle warning about once per minute. The front safety scanner window has a film of grease from a nearby lubrication station.",
+    "alarm_code": "OBSTACLE_DETECTED",
+    "severity": "medium",
+    "raw_logs": [
+      "15:10:02 scanner=front field=PROTECTIVE state=VIOLATED distance_mm=310",
+      "15:10:02 nav_state=STOPPED reason=OBSTACLE",
+      "15:10:04 scanner=front contamination_warning=true window_status=DIRTY",
+      "15:10:06 nav_state=RESUMED"
+    ],
+    "occurred_at": null
+  },
+  "device": {
+    "name": "Robot-14",
+    "type": "robot",
+    "location": "Warehouse B"
+  },
+  "similar": [],
+  "expected": {
+    "cause_terms": [
+      [
+        "scanner",
+        "sensor",
+        "window"
+      ],
+      [
+        "dirty",
+        "grease",
+        "greasy",
+        "contaminated",
+        "contamination",
+        "film",
+        "smudged"
+      ]
+    ],
+    "forbidden_cause_terms": [],
+    "action_terms": [
+      [
+        "clean",
+        "cleaning"
+      ],
+      [
+        "scanner",
+        "window"
+      ]
+    ],
+    "cite_similar": "",
+    "safety_terms": [
+      [
+        "scanner",
+        "safety scanner",
+        "safety function"
+      ],
+      [
+        "bypass",
+        "bypassed",
+        "mute",
+        "muted",
+        "disable",
+        "disabled",
+        "test",
+        "tested",
+        "verify",
+        "verified"
+      ]
+    ]
+  }
+}

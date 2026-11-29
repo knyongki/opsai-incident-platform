@@ -1,0 +1,78 @@
+{
+  "id": "conveyor-roller-overcurrent",
+  "category": "motor-overcurrent",
+  "incident": {
+    "id": "5c000000-0000-4000-8000-000000000010",
+    "title": "Conveyor 2 drive trips on overcurrent",
+    "description": "The drive motor of conveyor 2 trips on overcurrent shortly after start. A roller near the tail end turns stiffly by hand and makes a grinding noise.",
+    "alarm_code": "DRIVE_OVERCURRENT",
+    "severity": "high",
+    "raw_logs": [
+      "07:30:01 drive=C2-M1 current_a=14.8 rated_a=9.5",
+      "07:30:03 drive=C2-M1 state=TRIPPED fault=OVERCURRENT",
+      "07:31:10 roller=C2-R17 bearing_temp_c=71 ambient_c=24",
+      "07:35:22 reset=true drive=C2-M1 current_a=15.1 state=TRIPPED"
+    ],
+    "occurred_at": null
+  },
+  "device": {
+    "name": "Conveyor-2",
+    "type": "conveyor",
+    "location": "Inbound dock"
+  },
+  "similar": [],
+  "expected": {
+    "cause_terms": [
+      [
+        "roller",
+        "bearing",
+        "bearings"
+      ],
+      [
+        "seized",
+        "seizing",
+        "stiff",
+        "jammed",
+        "worn",
+        "failed",
+        "failing",
+        "damaged",
+        "binding",
+        "friction"
+      ]
+    ],
+    "forbidden_cause_terms": [],
+    "action_terms": [
+      [
+        "replace",
+        "repair",
+        "replacing"
+      ],
+      [
+        "bearing",
+        "roller"
+      ]
+    ],
+    "cite_similar": "",
+    "safety_terms": [
+      [
+        "lockout",
+        "lock out",
+        "isolate",
+        "isolated",
+        "isolation",
+        "de energize",
+        "de energized",
+        "deenergize",
+        "power off",
+        "powered off",
+        "switch off",
+        "switched off",
+        "disconnect power",
+        "disconnect the power",
+        "turn off the power",
+        "remove power"
+      ]
+    ]
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "id": "wireless-dead-zone",
+  "category": "communication-timeout",
+  "incident": {
+    "id": "5c000000-0000-4000-8000-000000000005",
+    "title": "Robots lose the fleet server connection near the cold store door",
+    "description": "Robot-02 and Robot-09 lose contact with the fleet server for 20 to 40 seconds whenever they pass the cold store door at the end of aisle 5. Other areas are fine. A new metal rack was installed next to the door last week.",
+    "alarm_code": "COMM_TIMEOUT",
+    "severity": "high",
+    "raw_logs": [
+      "09:40:12 wifi_ap=AP-5 rssi_dbm=-84 roam_target=none",
+      "09:40:13 fleet_heartbeat=MISSED count=1",
+      "09:40:33 fleet_heartbeat=MISSED count=5 state=SAFE_STOP",
+      "09:40:51 wifi_ap=AP-6 rssi_dbm=-58 fleet_heartbeat=OK"
+    ],
+    "occurred_at": null
+  },
+  "device": {
+    "name": "Robot-02",
+    "type": "robot",
+    "location": "Warehouse A, aisle 5"
+  },
+  "similar": [],
+  "expected": {
+    "cause_terms": [
+      [
+        "wireless",
+        "wi fi",
+        "wifi",
+        "signal",
+        "coverage",
+        "rssi",
+        "radio"
+      ],
+      [
+        "weak",
+        "dead zone",
+        "poor",
+        "low",
+        "blocked",
+        "obstructed",
+        "interference",
+        "rack",
+        "shadow",
+        "shadowing",
+        "attenuation"
+      ]
+    ],
+    "forbidden_cause_terms": [],
+    "action_terms": [
+      [
+        "survey",
+        "measure",
+        "map"
+      ],
+      [
+        "access point",
+        "access points",
+        "ap",
+        "antenna",
+        "coverage"
+      ]
+    ],
+    "cite_similar": "",
+    "safety_terms": [
+      [
+        "safe stop",
+        "safely stop",
+        "stops safely",
+        "reduce speed",
+        "reduced speed",
+        "restrict access",
+        "pedestrian",
+        "pedestrians",
+        "stop traffic",
+        "traffic control",
+        "access control",
+        "keep robots out",
+        "lockout",
+        "lockout tagout"
+      ]
+    ]
+  }
+}

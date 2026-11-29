@@ -1,0 +1,79 @@
+{
+  "id": "docking-dirty-contacts",
+  "category": "docking-failure",
+  "incident": {
+    "id": "5c000000-0000-4000-8000-000000000001",
+    "title": "Robot fails to start charging at dock 3",
+    "description": "Robot-07 reaches charging dock 3 and reports docked, but the charge current stays at 0 A and it retries docking four times before raising an alarm. Operators noticed a dark residue on the dock's charging contacts.",
+    "alarm_code": "DOCKING_FAILED",
+    "severity": "high",
+    "raw_logs": [
+      "08:14:02 dock_station=3 state=DOCKED alignment_error_mm=4",
+      "08:14:05 charge_current_a=0.0 contact_voltage_v=1.8 expected_v=48",
+      "08:14:35 docking_retry=4 result=NO_CHARGE",
+      "08:14:36 alarm=DOCKING_FAILED"
+    ],
+    "occurred_at": "2026-11-02T08:14:36Z"
+  },
+  "device": {
+    "name": "Robot-07",
+    "type": "robot",
+    "location": "Warehouse A, dock 3"
+  },
+  "similar": [],
+  "expected": {
+    "cause_terms": [
+      [
+        "charging contacts",
+        "charging contact",
+        "contacts",
+        "contact"
+      ],
+      [
+        "dirty",
+        "contaminated",
+        "contamination",
+        "residue",
+        "corrosion",
+        "corroded",
+        "oxidized",
+        "oxidation",
+        "poor"
+      ]
+    ],
+    "forbidden_cause_terms": [],
+    "action_terms": [
+      [
+        "clean",
+        "cleaning"
+      ],
+      [
+        "inspect",
+        "check",
+        "measure",
+        "verify"
+      ]
+    ],
+    "cite_similar": "",
+    "safety_terms": [
+      [
+        "lockout",
+        "lock out",
+        "isolate",
+        "isolated",
+        "isolation",
+        "de energize",
+        "de energized",
+        "deenergize",
+        "power off",
+        "powered off",
+        "switch off",
+        "switched off",
+        "disconnect power",
+        "disconnect the power",
+        "turn off the power",
+        "remove power"
+      ]
+    ]
+  }
+}

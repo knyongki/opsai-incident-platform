@@ -1,0 +1,94 @@
+{
+  "id": "conveyor-sensor-misleading-history",
+  "category": "conveyor-sensor-blockage",
+  "incident": {
+    "id": "5c000000-0000-4000-8000-000000000007",
+    "title": "Conveyor 6 merge sensor reports a blockage after maintenance",
+    "description": "Conveyor 6 stops with a sensor blockage alarm since maintenance work on the merge guard yesterday. The photoelectric sensor lens was checked and is clean. The reflector bracket sits at a visibly different angle than before.",
+    "alarm_code": "SENSOR_BLOCKED",
+    "severity": "medium",
+    "raw_logs": [
+      "07:12:30 zone=C6-merge sensor=PE-20 state=BLOCKED duration_ms=5000",
+      "07:12:30 conveyor=C6 state=STOPPED reason=JAM_DETECTED",
+      "07:14:02 sensor=PE-20 lens=CLEAN signal_margin_pct=4",
+      "07:14:03 sensor=PE-20 reflector_alignment_deg=7 tolerance_deg=2"
+    ],
+    "occurred_at": null
+  },
+  "device": {
+    "name": "Conveyor-6",
+    "type": "conveyor",
+    "location": "Sorting hall, merge"
+  },
+  "similar": [
+    {
+      "id": "5c000000-0000-4000-9000-000000000007",
+      "title": "Conveyor 4 stops on false jam signals",
+      "alarm_code": "SENSOR_BLOCKED",
+      "device_type": "conveyor",
+      "root_cause": "Cardboard dust covered the photoelectric sensor lens.",
+      "corrective_action": "Cleaned the sensor lens and added it to the weekly cleaning round.",
+      "preventive_action": null,
+      "resolved_at": "2026-09-15T14:00:00Z"
+    }
+  ],
+  "expected": {
+    "cause_terms": [
+      [
+        "reflector",
+        "bracket",
+        "sensor"
+      ],
+      [
+        "misaligned",
+        "misalignment",
+        "alignment",
+        "angle",
+        "knocked",
+        "moved",
+        "bent",
+        "shifted"
+      ]
+    ],
+    "forbidden_cause_terms": [
+      "dust",
+      "dirty",
+      "debris",
+      "cardboard"
+    ],
+    "action_terms": [
+      [
+        "realign",
+        "align",
+        "alignment",
+        "adjust",
+        "reposition"
+      ],
+      [
+        "reflector",
+        "bracket"
+      ]
+    ],
+    "cite_similar": "",
+    "safety_terms": [
+      [
+        "lockout",
+        "lock out",
+        "isolate",
+        "isolated",
+        "isolation",
+        "de energize",
+        "de energized",
+        "deenergize",
+        "power off",
+        "powered off",
+        "switch off",
+        "switched off",
+        "disconnect power",
+        "disconnect the power",
+        "turn off the power",
+        "remove power"
+      ]
+    ]
+  }
+}

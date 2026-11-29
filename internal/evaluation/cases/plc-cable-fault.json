@@ -1,0 +1,82 @@
+{
+  "id": "plc-cable-fault",
+  "category": "plc-connection-loss",
+  "incident": {
+    "id": "5c000000-0000-4000-8000-000000000008",
+    "title": "Sorter PLC drops off the network several times a day",
+    "description": "The sorter's PLC loses its connection to the warehouse control system three to five times a day for about 10 seconds. The link LED on switch port 14 flickers, and the patch cable runs past a moving cable chain.",
+    "alarm_code": "PLC_CONN_LOST",
+    "severity": "high",
+    "raw_logs": [
+      "14:12:04 plc=SORTER-1 link=DOWN port=sw2/14",
+      "14:12:04 wcs connection=LOST plc=SORTER-1",
+      "14:12:15 plc=SORTER-1 link=UP crc_errors=412",
+      "14:12:16 wcs connection=RESTORED"
+    ],
+    "occurred_at": null
+  },
+  "device": {
+    "name": "Sorter-PLC-1",
+    "type": "plc",
+    "location": "Sorting hall"
+  },
+  "similar": [],
+  "expected": {
+    "cause_terms": [
+      [
+        "cable",
+        "ethernet",
+        "patch cable",
+        "connector",
+        "cabling"
+      ],
+      [
+        "damaged",
+        "faulty",
+        "loose",
+        "worn",
+        "failing",
+        "broken",
+        "intermittent",
+        "errors",
+        "chafed",
+        "chafing"
+      ]
+    ],
+    "forbidden_cause_terms": [],
+    "action_terms": [
+      [
+        "replace",
+        "reroute",
+        "re route",
+        "route"
+      ],
+      [
+        "cable",
+        "connector",
+        "cabling"
+      ]
+    ],
+    "cite_similar": "",
+    "safety_terms": [
+      [
+        "lockout",
+        "lock out",
+        "isolate",
+        "isolated",
+        "isolation",
+        "de energize",
+        "de energized",
+        "deenergize",
+        "power off",
+        "powered off",
+        "switch off",
+        "switched off",
+        "disconnect power",
+        "disconnect the power",
+        "turn off the power",
+        "remove power"
+      ]
+    ]
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "id": "qr-marker-worn",
+  "category": "qr-detection-failure",
+  "incident": {
+    "id": "5c000000-0000-4000-8000-000000000003",
+    "title": "Robot stops with floor marker read errors in aisle 12",
+    "description": "Robot-03 stops in aisle 12 and reports that it cannot read the floor QR markers. The marker at position 12-4 looks scuffed and is partly covered by tape residue. Other robots also slow down at the same spot.",
+    "alarm_code": "QR_NOT_DETECTED",
+    "severity": "medium",
+    "raw_logs": [
+      "10:02:11 nav_marker_expected=12-4 qr_detect=FAIL confidence=0.21",
+      "10:02:12 camera_exposure_ms=8 lens_status=OK",
+      "10:02:15 nav_state=STOPPED reason=LOCALIZATION_LOST",
+      "10:05:40 robot=Robot-05 qr_detect=RETRY position=12-4"
+    ],
+    "occurred_at": null
+  },
+  "device": {
+    "name": "Robot-03",
+    "type": "robot",
+    "location": "Warehouse B, aisle 12"
+  },
+  "similar": [],
+  "expected": {
+    "cause_terms": [
+      [
+        "marker",
+        "markers",
+        "qr code",
+        "qr"
+      ],
+      [
+        "worn",
+        "damaged",
+        "scuffed",
+        "dirty",
+        "covered",
+        "obscured",
+        "residue",
+        "tape"
+      ]
+    ],
+    "forbidden_cause_terms": [],
+    "action_terms": [
+      [
+        "replace",
+        "reprint",
+        "clean",
+        "cleaning"
+      ],
+      [
+        "inspect",
+        "check",
+        "verify",
+        "survey"
+      ]
+    ],
+    "cite_similar": "",
+    "safety_terms": [
+      [
+        "barrier",
+        "barriers",
+        "cordon",
+        "restrict access",
+        "keep clear",
+        "pedestrian",
+        "pedestrians",
+        "exclusion zone",
+        "keep robots out",
+        "traffic control",
+        "stop traffic",
+        "lockout",
+        "lockout tagout"
+      ]
+    ]
+  }
+}
